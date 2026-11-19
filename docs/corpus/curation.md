@@ -17,7 +17,7 @@ Run from the repository root.
 | 1. Curate | `make corpus-curate` | Downloads every selected file at its pinned revision and builds `corpus/local/corpus/`. Set `GITHUB_TOKEN` to avoid GitHub API rate limits. |
 | 2. Validate | `make corpus-validate` | Rechecks the scope and the build offline, and fails if the build is out of date with `sources.json`. |
 | 3. Coverage | `make corpus-coverage` | Reports which expected documents each [representative question](../../corpus/questions.json) retrieves and cites. |
-| 4. Review | [Review checklist](corpus-review.md) | An authorized reviewer sets `approved` in `captured/review.json`. Curation never approves. |
+| 4. Review | [Review checklist](review.md) | An authorized reviewer sets `approved` in `captured/review.json`. Curation never approves. |
 | 5. Package | `make corpus-package VERSION=<label>` | Writes deterministic full and runtime archives with separate SHA-256 files for an approved build. Never uploads. |
 
 The full archive (`e3sm-corpus-<label>.tar.gz`) contains raw files and captured
@@ -114,7 +114,7 @@ acquisition fingerprint, rerun `make corpus-curate` and review the new build.
 `corpus/questions.json` maps each representative question to the documents that
 should support it; tests check that each one is selected in the scope.
 Should-refuse questions list no documents and are skipped by coverage; see
-[synthetic questions](synthetic-questions.md).
+[synthetic questions](../evaluation/1-synthetic-questions.md).
 
 `make corpus-coverage` answers each question with the application's own
 chunking, lexical retrieval, and deterministic generation (no LLM, no network):
@@ -125,7 +125,7 @@ chunking, lexical retrieval, and deterministic generation (no LLM, no network):
   in the answer comes from it.
 
 The report (`corpus/local/coverage.json`) is a baseline, not a pass/fail check.
-Retrieval and answer metrics are defined in [scoring.md](scoring.md).
+Retrieval and answer metrics are defined in [scoring.md](../evaluation/2-scoring.md).
 
 ## Runtime use
 
