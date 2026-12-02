@@ -238,7 +238,8 @@ def test_package_bundles_nco_permission_and_license(tmp_path, approved_selection
         f"{hashlib.sha256(original).hexdigest()}  {runtime.name}\n"
     )
     assert b"Version 1.3, 3 November 2008" in license_text
-    assert b"distributed with permission" in notice
+    assert b"granted permission to distribute" in notice
+    assert b"quote them in public assistant answers" in notice
 
 
 def test_fetch_retries_transient_failures_only():

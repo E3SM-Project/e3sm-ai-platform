@@ -114,7 +114,7 @@ Waived as a merge requirement. @rajeeja can use the separate
 | Colleague review | Not required for merge; [follow-up checklist](8-colleague-review.md) |
 | Final agent pass / date | Section 4, 2026-12-02 |
 | Release approval | Pending final artifact verification |
-| NCO excerpt permission | The NCO author approved public distribution of the `ncclimo` and `ncremap` Markdown excerpts from the [pinned manual](https://github.com/nco/nco/blob/b0de4bb1a14d085bbba811a95435919501a974f2/doc/nco.texi), with the license and manual as needed. The written approval is kept privately. This record does not establish permission to quote excerpts in assistant answers. |
+| NCO excerpt permission | The NCO author approved public distribution of the `ncclimo` and `ncremap` Markdown excerpts from the [pinned manual](https://github.com/nco/nco/blob/b0de4bb1a14d085bbba811a95435919501a974f2/doc/nco.texi), with the license and manual as needed. The author also approved quoting those excerpts in public assistant answers. The written approvals are kept privately. |
 | `snapshot_sha256` (author / final pass) | Both: `fa6a9a2d514aeda9f60306ba46024354eb2d69a23b9006cd8a299b53f7d9d626` |
 | Coverage totals | 17 of 81 expected question–document pairs retrieved in the top 8; 10 of 18 draft questions cite an expected document. These are retrieval diagnostics, not answer-quality scores. |
 | Full archive SHA-256 | Pending release |
@@ -128,9 +128,8 @@ Waived as a merge requirement. @rajeeja can use the separate
 - **Use the verified snapshot as the internal baseline for PR #41.** Hold public
   release until the release owner verifies both archives and their per-source
   notices against the intended distribution, including the recorded E3SM Data
-  Docs reuse terms. The NCO excerpt approval does not establish permission to
-  quote those excerpts in public assistant answers. Record release approval and
-  both artifact checksums separately from merge approval.
+  Docs reuse terms. Record release approval and both artifact checksums
+  separately from merge approval.
 
 [spot-md]: https://github.com/E3SM-Project/e3sm-unified/blob/a07ba82ffb3860680161ead07ba7a06015b58716/docs/introduction.md
 [spot-rst]: https://github.com/E3SM-Project/zstash/blob/f599015c0040a27e835adb1fd0ce8a8936360e23/docs/source/best_practices.rst
