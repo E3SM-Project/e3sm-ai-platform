@@ -1,8 +1,8 @@
 # Evaluation guide
 
 The `evaluation/` package is an independent deterministic pytest suite for the
-E3SM Compass response contract. It does not import a backend by default. Instead,
-pytest loads an adapter named by `E3SM_COMPASS_EVALUATOR` once per session and
+E3SM Assist response contract. It does not import a backend by default. Instead,
+pytest loads an adapter named by `E3SM_ASSIST_EVALUATOR` once per session and
 calls it for each fixture question.
 
 ## Running evaluation
@@ -10,7 +10,7 @@ calls it for each fixture question.
 Run the evaluation against the packaged backend adapter from the repository root:
 
 ```bash
-E3SM_COMPASS_EVALUATOR=e3sm_ai_platform.evaluation:evaluate \
+E3SM_ASSIST_EVALUATOR=e3sm_ai_platform.evaluation:evaluate \
   uv run --all-packages pytest evaluation
 ```
 
@@ -21,8 +21,10 @@ make evaluation-test
 ```
 
 `--all-packages` is required so the evaluation and backend workspace packages are
-available together. If `E3SM_COMPASS_EVALUATOR` is not set, the tests skip rather
-than guessing a backend package path.
+available together. If `E3SM_ASSIST_EVALUATOR` is not set, the integration tests
+skip rather than guessing a backend package path.
+
+Replace `E3SM_COMPASS_EVALUATOR` with `E3SM_ASSIST_EVALUATOR` in existing scripts.
 
 ## Adapter contract
 

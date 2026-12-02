@@ -94,7 +94,7 @@ class OpenAICompatibleChatClient:
         self.model = model
         self.temperature = temperature
         # The base URL is validated in complete(), not here. Raising during
-        # construction would surface inside the lazily built CompassService
+        # construction would surface inside the lazily built AssistService
         # and turn every request including /health into a 500 with no
         # fallback. See _sdk_create_completion for why no request leaves here.
         self._create_completion: CreateCompletion = (

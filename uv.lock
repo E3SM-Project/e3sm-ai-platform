@@ -10,7 +10,7 @@ resolution-markers = [
 members = [
     "e3sm-ai-platform",
     "e3sm-ai-platform-backend",
-    "e3sm-compass-evaluation",
+    "e3sm-assist-evaluation",
 ]
 
 [[package]]
@@ -544,7 +544,7 @@ dev = [
 ]
 
 [[package]]
-name = "e3sm-compass-evaluation"
+name = "e3sm-assist-evaluation"
 version = "0.1.0"
 source = { virtual = "evaluation" }
 

@@ -1,7 +1,7 @@
 [project]
 name = "e3sm-ai-platform-backend"
 version = "0.1.0"
-description = "Provider-independent backend for E3SM Compass."
+description = "Provider-independent backend for E3SM Assist."
 requires-python = ">=3.13"
 dependencies = [
   "fastapi>=0.116.0",

@@ -1,1 +1,1 @@
-"""Application services for E3SM Compass."""
+"""Application services for E3SM Assist."""

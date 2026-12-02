@@ -21,10 +21,10 @@ snapshot of the project structure or dependency versions.
 ## Product and repository boundaries
 
 - **E3SM AI Platform** is the repository and backend platform.
-- **E3SM Compass** is the assistant-facing product, including UI text, API
-  titles, prompt identity, and evaluation contract.
+- **E3SM Assist** is the assistant-facing product, including UI text, API titles,
+  prompt identity, and evaluation docs.
 - Use `e3sm_ai_platform` for Python package identifiers and unprefixed backend
-  configuration variables. Use `E3SM_COMPASS_EVALUATOR` for the external
+  configuration variables. Use `E3SM_ASSIST_EVALUATOR` for the external
   evaluation adapter contract.
 
 ## Architecture
@@ -34,7 +34,7 @@ snapshot of the project structure or dependency versions.
 - `backend/` — FastAPI backend package, tests, and offline curation scripts.
 - `backend/src/e3sm_ai_platform/` — backend source package.
 - `frontend/` — React, TypeScript, and Vite client.
-- `evaluation/` — black-box E3SM Compass response-contract checks.
+- `evaluation/` — black-box E3SM Assist response-contract checks.
 - `docs/` — user, developer, architecture, and operational guidance.
 - `deploy/` — local observability configuration.
 
@@ -93,7 +93,7 @@ Agents may run repository QA tools without requesting permission.
   ```
 
 - Run backend tests for backend changes, frontend tests and build checks for
-  frontend changes, and the evaluation suite when changing the E3SM Compass
+  frontend changes, and the evaluation suite when changing the E3SM Assist
   response contract.
 
 ## Dependency and configuration policy

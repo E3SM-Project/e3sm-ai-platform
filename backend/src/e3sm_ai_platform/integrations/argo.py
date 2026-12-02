@@ -83,7 +83,7 @@ class ArgoChatClient:
         self.timeout = timeout
         self.temperature = temperature
         # The base URL is validated in complete(), not here. Raising during
-        # construction would surface inside CompassService.__init__, which the
+        # construction would surface inside AssistService.__init__, which the
         # API builds lazily on the first request, so a bad ARGO_BASE_URL would
         # turn every request including /health into a 500 with no fallback.
         # Validating per call lets ArgoEvidenceGenerator catch it and return the

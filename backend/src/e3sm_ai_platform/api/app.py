@@ -1,4 +1,4 @@
-"""FastAPI application for E3SM Compass."""
+"""FastAPI application for E3SM Assist."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoin
 from starlette.requests import Request
 from starlette.responses import Response
 
-from e3sm_ai_platform.application.service import CompassService
+from e3sm_ai_platform.application.service import AssistService
 from e3sm_ai_platform.domain.models import QueryRequest, QueryResponse, UnsupportedTemperatureError
 from e3sm_ai_platform.infrastructure.observability import (
     configure_observability,
@@ -25,9 +25,9 @@ from e3sm_ai_platform.infrastructure.settings import load_settings
 
 
 @lru_cache(maxsize=1)
-def get_service() -> CompassService:
+def get_service() -> AssistService:
     """Return the process-cached application service."""
-    return CompassService()
+    return AssistService()
 
 
 def allowed_cors_origins() -> list[str]:
@@ -63,7 +63,7 @@ class RequestObservabilityMiddleware(BaseHTTPMiddleware):
             )
 
 
-app = FastAPI(title="E3SM Compass", version="0.1.0")
+app = FastAPI(title="E3SM Assist", version="0.1.0")
 _settings = load_settings()
 configure_observability(_settings)
 log_startup_configuration(_settings)
@@ -80,7 +80,7 @@ instrument_fastapi(app)
 
 
 @app.get("/health")
-def health(service: Annotated[CompassService, Depends(get_service)]) -> dict[str, object]:
+def health(service: Annotated[AssistService, Depends(get_service)]) -> dict[str, object]:
     """Return the health endpoint response."""
     return service.health()
 
@@ -88,7 +88,7 @@ def health(service: Annotated[CompassService, Depends(get_service)]) -> dict[str
 @app.post("/query", response_model=QueryResponse)
 def query(
     request: QueryRequest,
-    service: Annotated[CompassService, Depends(get_service)],
+    service: Annotated[AssistService, Depends(get_service)],
 ) -> QueryResponse:
     """Return a query response or a sanitized provider configuration error.
 

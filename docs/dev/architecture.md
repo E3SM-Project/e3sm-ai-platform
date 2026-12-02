@@ -1,6 +1,6 @@
 # Architecture
 
-The current repository is a minimal vertical slice for E3SM Compass. It favors
+The current repository is a minimal vertical slice for E3SM Assist. It favors
 deterministic, provider-independent boundaries over a larger application
 framework.
 
