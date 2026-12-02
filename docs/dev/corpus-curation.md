@@ -67,6 +67,11 @@ in the scope.
 
 ## How documents are captured
 
+`make corpus-curate` looks up each source’s pinned GitHub tree once. It checks the
+Git blob SHA-1 of every download, including explicit files and license files,
+against that tree. A missing file or mismatch fails the build without replacing
+an existing build.
+
 Text stays verbatim; nothing is converted. Each captured document starts with a
 title and a provenance line (pinned URL, revision, owner, license, any line
 ranges), followed by the upstream text:

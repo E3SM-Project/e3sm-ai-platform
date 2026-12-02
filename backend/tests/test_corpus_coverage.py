@@ -1,5 +1,6 @@
 """Tests for representative-question coverage of local corpus builds."""
 
+import hashlib
 import json
 from fnmatch import fnmatchcase
 from pathlib import Path
@@ -38,7 +39,17 @@ def _build(tmp_path):
         encoding="utf-8",
     )
     root = tmp_path / "build"
-    curate(scope, root, fetch=FILES.__getitem__, sleep=lambda _: None)
+    listing = {
+        url.removeprefix(f"{RAW}/"): hashlib.sha1(b"blob %d\0" % len(body) + body).hexdigest()
+        for url, body in FILES.items()
+    }
+    curate(
+        scope,
+        root,
+        fetch=FILES.__getitem__,
+        list_files=lambda source: listing,
+        sleep=lambda _: None,
+    )
     return root
 
 

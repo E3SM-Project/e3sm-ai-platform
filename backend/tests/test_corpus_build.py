@@ -7,6 +7,7 @@ import tarfile
 import httpx
 import pytest
 
+from e3sm_ai_platform.knowledge import corpus_build
 from e3sm_ai_platform.knowledge.corpus import load_corpus
 from e3sm_ai_platform.knowledge.corpus_build import (
     _fetch,
@@ -24,6 +25,20 @@ FILES = {
     f"{RAW}/docs/run.rst": b"Run\n===\n\n.. code-block:: bash\n\n    ./case.submit\n\nUse ``````.\n",
     f"{RAW}/LICENSE": b"BSD-3-Clause\n",
 }
+
+
+@pytest.fixture(autouse=True)
+def _stub_github_tree(monkeypatch):
+    """Keep the default tree lookup offline for the example repository."""
+    monkeypatch.setattr(corpus_build, "_list_github_files", lambda source: _blob_ids(FILES, RAW))
+
+
+def _blob_ids(files, raw):
+    """Construct a pinned tree listing from fixture bytes."""
+    return {
+        url.removeprefix(f"{raw}/"): hashlib.sha1(b"blob %d\0" % len(body) + body).hexdigest()
+        for url, body in files.items()
+    }
 
 
 def _scope(tmp_path, *, repository="https://github.com/example/docs"):
@@ -68,7 +83,7 @@ def test_curate_keeps_raw_bytes_and_captures_verbatim_text(tmp_path):
     snapshot = curate(_scope(tmp_path), root, fetch=FILES.__getitem__, sleep=pauses.append)
 
     assert [record.id for record in snapshot.records] == ["guide", "run"]
-    assert pauses == [2, 2]
+    assert pauses == [2, 2, 2]
     record = json.loads((root / "acquisition.json").read_text())
     by_id = {document["id"]: document for document in record["documents"]}
     assert by_id["license"]["captured"] is False
@@ -80,6 +95,7 @@ def test_curate_keeps_raw_bytes_and_captures_verbatim_text(tmp_path):
     raw = (root / by_id["guide"]["raw_path"]).read_bytes()
     assert raw == FILES[f"{RAW}/README.md"]
     assert by_id["guide"]["sha256"] == hashlib.sha256(raw).hexdigest()
+    assert by_id["guide"]["git_blob_sha1"] == _blob_ids(FILES, RAW)["README.md"]
     run = (root / "captured/content/run.md").read_text()
     assert "```````rst\nRun\n===\n\n.. code-block:: bash\n\n    ./case.submit\n" in run
     assert f"<https://github.com/example/docs/blob/{REVISION}/docs/run.rst>" in run
@@ -118,6 +134,34 @@ def test_curate_is_reproducible_and_atomic(tmp_path):
     with pytest.raises(CurationValidationError, match="not a corpus build"):
         curate(scope, unrelated, overwrite=True, fetch=FILES.__getitem__, sleep=lambda _: None)
     assert (unrelated / "keep.txt").is_file()
+
+
+@pytest.mark.parametrize("missing", [True, False])
+def test_curate_rejects_downloads_that_do_not_match_pinned_tree(tmp_path, missing):
+    """An absent file or changed download cannot replace a verified build."""
+    scope = _scope(tmp_path)
+    root = tmp_path / "build"
+    curate(scope, root, fetch=FILES.__getitem__, sleep=lambda _: None)
+    acquisition = (root / "acquisition.json").read_bytes()
+    listing = _blob_ids(FILES, RAW)
+    if missing:
+        del listing["LICENSE"]
+    files = {**FILES, f"{RAW}/LICENSE": b"different downloaded license"}
+    message = "absent from pinned Git tree" if missing else "Git blob SHA-1 mismatch"
+
+    with pytest.raises(CurationValidationError, match=f"{message}.*docs:LICENSE at {REVISION}"):
+        curate(
+            scope,
+            root,
+            overwrite=True,
+            fetch=files.__getitem__,
+            list_files=lambda source: listing,
+            sleep=lambda _: None,
+        )
+
+    assert (root / "acquisition.json").read_bytes() == acquisition
+    assert verify_build(root, scope) == []
+    assert not root.with_suffix(".partial").exists()
 
 
 def test_curate_rejects_invalid_or_unsupported_scopes(tmp_path):
@@ -201,7 +245,13 @@ def test_package_bundles_nco_permission_and_license(tmp_path, approved_selection
     manual = b"raw-only preface\n" + b"manual line\n" * 30519
     files = {f"{raw}/LICENSE": b"software license\n", f"{raw}/doc/nco.texi": manual}
     root = tmp_path / "build"
-    curate(scope_path, root, fetch=files.__getitem__, sleep=lambda _: None)
+    curate(
+        scope_path,
+        root,
+        fetch=files.__getitem__,
+        list_files=lambda source: _blob_ids(files, raw),
+        sleep=lambda _: None,
+    )
     _approve(root)
     release = tmp_path / "release"
     if not approved_selection:
@@ -332,14 +382,7 @@ def test_curate_expands_include_patterns_with_explicit_precedence(tmp_path):
         f"{RAW}/docs/guide.md": b"# Guide\n\n.. include:: missing.rst\n.. include:: run.rst\n",
         f"{RAW}/docs/old/legacy.md": b"# Legacy\n",
     }
-    listing = [
-        "README.md",
-        "LICENSE",
-        "docs/run.rst",
-        "docs/guide.md",
-        "docs/old/legacy.md",
-        "docs/a.png",
-    ]
+    listing = {**_blob_ids(files, RAW), "docs/a.png": "0" * 40}
     scope_path = _scope(tmp_path)
     scope = json.loads(scope_path.read_text())
     scope["sources"][0]["include"] = ["docs/**/*.md", "docs/**/*.rst"]
@@ -392,6 +435,6 @@ def test_scope_patterns_are_validated(tmp_path):
             scope_path,
             tmp_path / "out",
             fetch=FILES.__getitem__,
-            list_files=lambda source: ["docs/a.md"],
+            list_files=lambda source: {"docs/a.md": "0" * 40},
             sleep=lambda _: None,
         )

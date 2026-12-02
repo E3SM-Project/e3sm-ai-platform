@@ -1,8 +1,9 @@
 """Reproducible local corpus builds from the approved acquisition scope.
 
 :func:`curate` downloads every selected document in a source scope at its pinned
-revision, keeps the unchanged bytes with their provenance, prepares one Markdown
-input per document, and captures and validates the result with
+revision, checks its Git blob hash against the pinned tree, keeps the unchanged
+bytes with their provenance, prepares one Markdown input per document, and
+captures and validates the result with
 :mod:`e3sm_ai_platform.knowledge.curation`. Upstream text is kept verbatim:
 Markdown files are used as-is and other formats are fenced under a provenance
 header, so fidelity is checked mechanically. Documents with the ``license`` role
@@ -58,7 +59,7 @@ from e3sm_ai_platform.knowledge.curation import (
 )
 
 Fetcher = Callable[[str], bytes]
-FileLister = Callable[[AcquisitionSource], list[str]]
+FileLister = Callable[[AcquisitionSource], dict[str, str]]
 
 _NCO_MANUAL_URL = (
     "https://github.com/nco/nco/blob/b0de4bb1a14d085bbba811a95435919501a974f2/doc/nco.texi"
@@ -139,9 +140,9 @@ def curate(
     fetch : callable, optional
         Function returning the bytes at a URL. Defaults to an HTTPS GET.
     list_files : callable, optional
-        Function returning a source's repository file paths at its revision, used
-        to expand ``include`` patterns. Defaults to the GitHub tree API, which
-        sends ``GITHUB_TOKEN`` when set.
+        Function returning a mapping from file paths to Git blob SHA-1 hashes
+        at a source's revision. Defaults to the GitHub tree API, which sends
+        ``GITHUB_TOKEN`` when set.
     sleep : callable, optional
         Pause between requests, honoring each source's request interval.
 
@@ -169,8 +170,13 @@ def curate(
         shutil.rmtree(partial)
 
     try:
-        scope, patterns = _expand_patterns(scope, list_files or _list_github_files, sleep)
-        record = _acquire(scope, scope_file, partial, fetch or _fetch, sleep, patterns)
+        list_blobs = list_files or _list_github_files
+        trees = {}
+        for source in scope.sources:
+            sleep(scope.request_interval_seconds)
+            trees[source.id] = list_blobs(source)
+        scope, patterns = _expand_patterns(scope, trees)
+        record = _acquire(scope, scope_file, partial, fetch or _fetch, sleep, patterns, trees)
         record.unresolved_includes = _prepare(scope, record, partial)
         (partial / "acquisition.json").write_text(
             record.model_dump_json(indent=2) + "\n", encoding="utf-8"
@@ -430,7 +436,7 @@ def _load_scope(path: Path) -> SourceScope:
 
 
 def _expand_patterns(
-    scope: SourceScope, list_files: FileLister, sleep: Callable[[float], None]
+    scope: SourceScope, trees: dict[str, dict[str, str]]
 ) -> tuple[SourceScope, dict[str, str]]:
     """Add pattern-selected files to each source and return the matching patterns."""
     sources = []
@@ -439,10 +445,9 @@ def _expand_patterns(
         if not source.include:
             sources.append(source)
             continue
-        sleep(scope.request_interval_seconds)
         explicit = {document.path for document in source.documents}
         documents = list(source.documents)
-        for path in sorted(list_files(source)):
+        for path in sorted(trees[source.id]):
             pure = PurePosixPath(path)
             matched = next((p for p in source.include if pure.full_match(p)), None)
             if matched is None or any(pure.full_match(p) for p in source.exclude):
@@ -477,8 +482,8 @@ def _raw_url(source: AcquisitionSource, document: ScopeDocument) -> str:
     return f"https://raw.githubusercontent.com/{owner}/{repo}/{source.revision}/{document.path}"
 
 
-def _list_github_files(source: AcquisitionSource) -> list[str]:
-    """Return every file path in a GitHub repository at the source revision."""
+def _list_github_files(source: AcquisitionSource) -> dict[str, str]:
+    """Return the file paths and blob IDs in GitHub's pinned repository tree."""
     owner, repo = _github_repository(source)
     url = f"https://api.github.com/repos/{owner}/{repo}/git/trees/{source.revision}?recursive=1"
     headers = {"Accept": "application/vnd.github+json"}
@@ -488,7 +493,7 @@ def _list_github_files(source: AcquisitionSource) -> list[str]:
     if tree.get("truncated"):
         raise CurationValidationError(f"truncated repository file listing for {source.id}")
 
-    return [item["path"] for item in tree["tree"] if item["type"] == "blob"]
+    return {item["path"]: item["sha"] for item in tree["tree"] if item["type"] == "blob"}
 
 
 def _acquire(
@@ -498,6 +503,7 @@ def _acquire(
     fetch: Fetcher,
     sleep: Callable[[float], None],
     patterns: dict[str, str],
+    trees: dict[str, dict[str, str]],
 ) -> AcquisitionRecord:
     """Download every selected document unchanged and record its provenance."""
     documents = []
@@ -507,9 +513,20 @@ def _acquire(
             if not first:
                 sleep(scope.request_interval_seconds)
             first = False
+            expected_blob = trees[source.id].get(document.path)
+            if expected_blob is None:
+                raise CurationValidationError(
+                    f"file absent from pinned Git tree: {source.id}:{document.path} at {source.revision}"
+                )
             raw_url = _raw_url(source, document)
             acquired_at = datetime.datetime.now(datetime.UTC).isoformat(timespec="seconds")
             body = fetch(raw_url)
+            git_blob_sha1 = hashlib.sha1(b"blob %d\0" % len(body) + body).hexdigest()
+            if git_blob_sha1 != expected_blob:
+                raise CurationValidationError(
+                    f"Git blob SHA-1 mismatch for {source.id}:{document.path} at {source.revision}: "
+                    f"expected {expected_blob}, got {git_blob_sha1}"
+                )
             raw_path = Path("raw", source.id, source.revision, document.path)
             destination = root / raw_path
             destination.parent.mkdir(parents=True, exist_ok=True)
@@ -532,7 +549,7 @@ def _acquire(
                     raw_path=raw_path.as_posix(),
                     byte_length=len(body),
                     sha256=_sha256(body),
-                    git_blob_sha1=hashlib.sha1(b"blob %d\0" % len(body) + body).hexdigest(),
+                    git_blob_sha1=git_blob_sha1,
                     acquired_at=acquired_at,
                     captured=document.role != "license",
                 )
