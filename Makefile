@@ -34,7 +34,7 @@ help:
 	  '  corpus-validate               Validate the local corpus build offline' \
 	  '  corpus-coverage               Report representative-question coverage of the build' \
 	  '  corpus-export                 Write the build as a runtime corpus for CORPUS_PATH' \
-	  '  corpus-package VERSION=x      Archive an approved local corpus build' '' \
+	  '  corpus-package VERSION=x      Write full and runtime archives for an approved corpus build' '' \
 	  'Observability:' \
 	  '  observability-up              Start the local Collector and Jaeger stack' \
 	  '  observability-down            Stop the local observability stack' \

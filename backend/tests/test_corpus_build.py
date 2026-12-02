@@ -158,8 +158,9 @@ def test_package_requires_approval_and_is_deterministic(tmp_path):
     curate(_scope(tmp_path), root, fetch=FILES.__getitem__, sleep=lambda _: None)
     with pytest.raises(CurationValidationError, match="review is not approved"):
         package(root, tmp_path / "release", "1.0.0")
-    with pytest.raises(CurationValidationError, match="unsafe package version"):
-        package(root, tmp_path / "release", "../1")
+    for version in ("../1", "1.0-RUNTIME"):
+        with pytest.raises(CurationValidationError, match="unsafe package version"):
+            package(root, tmp_path / "release", version)
 
     _approve(root)
     archive = package(root, tmp_path / "release", "1.0.0")
@@ -177,6 +178,67 @@ def test_package_requires_approval_and_is_deterministic(tmp_path):
     with tarfile.open(archive) as contents:
         contents.extractall(tmp_path / "unpacked", filter="data")
     assert verify_build(tmp_path / "unpacked" / "e3sm-corpus-1.0.0") == []
+
+
+@pytest.mark.parametrize("approved_selection", [True, False])
+def test_package_bundles_nco_permission_and_license(tmp_path, approved_selection):
+    """Both release archives carry the notices only for the approved excerpts."""
+    revision = "b0de4bb1a14d085bbba811a95435919501a974f2"
+    scope_path = _scope(tmp_path)
+    scope = json.loads(scope_path.read_text())
+    source = scope["sources"][0]
+    source.update(id="nco", repository_url="https://github.com/nco/nco", revision=revision)
+    source["documents"] = [
+        {"id": "nco-license", "path": "LICENSE", "role": "license"},
+        {
+            "id": "nco-manual",
+            "path": "doc/nco.texi",
+            "lines": [[14, 21], [19685, 21956], [26475, 30520]] if approved_selection else [[1, 2]],
+        },
+    ]
+    scope_path.write_text(json.dumps(scope), encoding="utf-8")
+    raw = f"https://raw.githubusercontent.com/nco/nco/{revision}"
+    manual = b"raw-only preface\n" + b"manual line\n" * 30519
+    files = {f"{raw}/LICENSE": b"software license\n", f"{raw}/doc/nco.texi": manual}
+    root = tmp_path / "build"
+    curate(scope_path, root, fetch=files.__getitem__, sleep=lambda _: None)
+    _approve(root)
+    release = tmp_path / "release"
+    if not approved_selection:
+        with pytest.raises(CurationValidationError, match="outside the approved release scope"):
+            package(root, release, "1.0")
+        assert not release.exists()
+        return
+
+    archive = package(root, release, "1.0")
+    runtime = release / "e3sm-corpus-1.0-runtime.tar.gz"
+    unpacked = tmp_path / "unpacked"
+    with tarfile.open(archive) as full:
+        full.extractall(unpacked, filter="data")
+    with tarfile.open(runtime) as bundle:
+        bundle.extractall(unpacked, filter="data")
+    full_root = unpacked / "e3sm-corpus-1.0"
+    runtime_root = unpacked / "e3sm-corpus-1.0-runtime"
+    assert (full_root / f"raw/nco/{revision}/doc/nco.texi").read_bytes() == manual
+    license_text = (full_root / "licenses/nco/GFDL-1.3.txt").read_bytes()
+    notice = (full_root / "licenses/nco/NOTICE.md").read_bytes()
+    assert (runtime_root / "licenses/nco/GFDL-1.3.txt").read_bytes() == license_text
+    assert (runtime_root / "licenses/nco/NOTICE.md").read_bytes() == notice
+    assert (runtime_root / f"licenses/upstream/nco/{revision}/LICENSE").read_bytes() == (
+        files[f"{raw}/LICENSE"]
+    )
+    entries = load_corpus(runtime_root / "runtime-corpus.json")
+    assert entries[0].source_id == "nco-manual"
+    assert "raw-only preface" not in entries[0].text
+    assert not (runtime_root / "raw").exists()
+    original = runtime.read_bytes()
+    package(root, release, "1.0")
+    assert runtime.read_bytes() == original
+    assert runtime.with_suffix(".gz.sha256").read_text() == (
+        f"{hashlib.sha256(original).hexdigest()}  {runtime.name}\n"
+    )
+    assert b"Version 1.3, 3 November 2008" in license_text
+    assert b"distributed with permission" in notice
 
 
 def test_fetch_retries_transient_failures_only():

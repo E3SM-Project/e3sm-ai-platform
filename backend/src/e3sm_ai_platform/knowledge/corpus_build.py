@@ -8,7 +8,8 @@ Markdown files are used as-is and other formats are fenced under a provenance
 header, so fidelity is checked mechanically. Documents with the ``license`` role
 are kept as raw companions, not captured as content. :func:`export_runtime_corpus`
 writes a build in the runtime JSON-array format, and :func:`package` turns an
-approved build into a deterministic archive and checksum; neither uploads anything.
+approved build into deterministic full and runtime archives with checksums;
+neither uploads anything.
 
 Build layout::
 
@@ -59,6 +60,10 @@ from e3sm_ai_platform.knowledge.curation import (
 Fetcher = Callable[[str], bytes]
 FileLister = Callable[[AcquisitionSource], list[str]]
 
+_NCO_MANUAL_URL = (
+    "https://github.com/nco/nco/blob/b0de4bb1a14d085bbba811a95435919501a974f2/doc/nco.texi"
+)
+_NCO_EXCERPT_LINES = [(14, 21), (19685, 21956), (26475, 30520)]
 _RST_INCLUDE = re.compile(r"^\s*\.\.\s+(?:literalinclude|include)::\s+(\S+)", re.MULTILINE)
 _FENCE_LANGUAGES = {
     ".bash": "bash",
@@ -314,26 +319,30 @@ def export_runtime_corpus(root: Path | str, output: Path | str) -> int:
     entries = runtime_entries(root)
     path = Path(output)
     path.parent.mkdir(parents=True, exist_ok=True)
-    data = [entry.model_dump(mode="json") for entry in entries]
-    path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    path.write_bytes(_runtime_json(entries))
 
     return len(entries)
 
 
 def package(root: Path | str, output_dir: Path | str, version: str) -> Path:
-    """Write a deterministic archive and checksum for an approved build.
+    """Write deterministic full and runtime archives for an approved build.
 
-    The archive contains ``acquisition.json``, ``captured/``, and every raw
-    file, so an unpacked archive passes :func:`verify_build`. Nothing is uploaded.
+    The full archive contains ``acquisition.json``, ``captured/``, and every
+    raw file, so it passes :func:`verify_build` when unpacked. The runtime
+    archive contains the JSON for ``CORPUS_PATH`` and upstream license files.
+    Both include the applicable NCO notice and license and have separate
+    checksums. Nothing is uploaded.
 
     Parameters
     ----------
     root : Path or str
         Build directory written by :func:`curate`.
     output_dir : Path or str
-        Directory for ``e3sm-corpus-<version>.tar.gz`` and its ``.sha256`` file.
+        Directory for ``e3sm-corpus-<version>.tar.gz``, its ``-runtime``
+        companion, and their ``.sha256`` files.
     version : str
         Release label; letters, digits, ``.``, ``_``, and ``-`` only.
+        The suffix ``-runtime`` is reserved.
 
     Returns
     -------
@@ -343,29 +352,69 @@ def package(root: Path | str, output_dir: Path | str, version: str) -> Path:
     Raises
     ------
     CurationValidationError
-        If the version is unsafe, the build fails verification, or its review
-        is not approved.
+        If the version is unsafe, the build fails verification, its review is
+        not approved, or the captured NCO manual is outside the approved scope.
     """
     root = Path(root)
-    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", version):
+    if version.lower().endswith("-runtime") or not re.fullmatch(
+        r"[A-Za-z0-9][A-Za-z0-9_.-]*", version
+    ):
         raise CurationValidationError(f"unsafe package version: {version!r}")
     failures = verify_build(root) + validate_corpus(root / "captured", require_approved=True)
     if failures:
         raise CurationValidationError("; ".join(dict.fromkeys(failures)))
 
     record = AcquisitionRecord.model_validate_json((root / "acquisition.json").read_bytes())
-    members = [root / "acquisition.json"]
-    members += sorted(path for path in (root / "captured").rglob("*") if path.is_file())
-    members += [root / document.raw_path for document in record.documents]
+    notices = _nco_release_files(record)
+    paths = [root / "acquisition.json"]
+    paths += [path for path in (root / "captured").rglob("*") if path.is_file()]
+    paths += [root / document.raw_path for document in record.documents]
+    members = {path.relative_to(root).as_posix(): path for path in paths}
+    raw_root = root / "raw"
+    licenses = {
+        f"licenses/upstream/{(root / document.raw_path).relative_to(raw_root).as_posix()}": (
+            root / document.raw_path
+        )
+        for document in record.documents
+        if not document.captured
+    }
+    runtime = _runtime_json(runtime_entries(root))
     name = f"e3sm-corpus-{version}"
-    archive = Path(output_dir) / f"{name}.tar.gz"
-    archive.parent.mkdir(parents=True, exist_ok=True)
-    archive.write_bytes(_deterministic_tar_gz(root, name, members))
-    archive.with_name(f"{archive.name}.sha256").write_text(
-        f"{_sha256(archive.read_bytes())}  {archive.name}\n", encoding="utf-8"
+    output = Path(output_dir)
+    archive = _write_archive(output, name, {**members, **notices})
+    _write_archive(
+        output, f"{name}-runtime", {"runtime-corpus.json": runtime, **licenses, **notices}
     )
 
     return archive
+
+
+def _runtime_json(entries: list[CorpusEntry]) -> bytes:
+    """Serialize entries without changing the runtime JSON array contract."""
+    data = [entry.model_dump(mode="json") for entry in entries]
+    return (json.dumps(data, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+
+
+def _nco_release_files(record: AcquisitionRecord) -> dict[str, Path]:
+    """Bundle the GFDL and notice only for the reviewed NCO manual selection."""
+    manuals = [
+        document
+        for document in record.documents
+        if document.path == "doc/nco.texi"
+        and (document.source_id == "nco" or document.url.startswith("https://github.com/nco/nco/"))
+    ]
+    if not manuals:
+        return {}
+    if any(
+        document.url != _NCO_MANUAL_URL
+        or not document.captured
+        or document.lines != _NCO_EXCERPT_LINES
+        for document in manuals
+    ):
+        raise CurationValidationError("NCO manual is outside the approved release scope")
+    data = Path(__file__).with_name("data") / "nco"
+
+    return {f"licenses/nco/{name}": data / name for name in ("GFDL-1.3.txt", "NOTICE.md")}
 
 
 def _load_scope(path: Path) -> SourceScope:
@@ -637,18 +686,26 @@ def _fetch(
     raise AssertionError("unreachable")
 
 
-def _deterministic_tar_gz(root: Path, prefix: str, members: list[Path]) -> bytes:
-    """Return gzip-compressed tar bytes that depend only on member content."""
+def _write_archive(output: Path, prefix: str, members: dict[str, Path | bytes]) -> Path:
+    """Write a deterministic tarball and its SHA-256 checksum."""
     buffer = io.BytesIO()
     with tarfile.open(fileobj=buffer, mode="w", format=tarfile.PAX_FORMAT) as archive:
-        for path in sorted(members, key=lambda item: item.relative_to(root).as_posix()):
-            data = path.read_bytes()
-            info = tarfile.TarInfo(f"{prefix}/{path.relative_to(root).as_posix()}")
+        for name, member in sorted(members.items()):
+            data = member.read_bytes() if isinstance(member, Path) else member
+            info = tarfile.TarInfo(f"{prefix}/{name}")
             info.size = len(data)
             info.mode = 0o644
             archive.addfile(info, io.BytesIO(data))
 
-    return gzip.compress(buffer.getvalue(), mtime=0)
+    data = gzip.compress(buffer.getvalue(), mtime=0)
+    output.mkdir(parents=True, exist_ok=True)
+    path = output / f"{prefix}.tar.gz"
+    path.write_bytes(data)
+    path.with_name(f"{path.name}.sha256").write_text(
+        f"{_sha256(data)}  {path.name}\n", encoding="utf-8"
+    )
+
+    return path
 
 
 def _sha256(data: bytes) -> str:

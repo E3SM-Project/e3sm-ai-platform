@@ -18,10 +18,17 @@ Run from the repository root.
 | 2. Validate | `make corpus-validate` | Rechecks the scope and the build offline, and fails if the build is out of date with `sources.json`. |
 | 3. Coverage | `make corpus-coverage` | Reports which expected documents each [representative question](../../corpus/questions.json) retrieves and cites. |
 | 4. Review | [Review checklist](corpus-review.md) | An authorized reviewer sets `approved` in `captured/review.json`. Curation never approves. |
-| 5. Package | `make corpus-package VERSION=<label>` | Writes a deterministic local archive and `.sha256` for an approved build; the unpacked archive passes validation. Never uploads. |
+| 5. Package | `make corpus-package VERSION=<label>` | Writes deterministic full and runtime archives with separate SHA-256 files for an approved build. Never uploads. |
 
-Optional: `make corpus-export` writes the build for the backend
-([runtime use](#runtime-use)).
+The full archive (`e3sm-corpus-<label>.tar.gz`) contains raw files and captured
+content and passes build validation after unpacking. The `-runtime.tar.gz`
+companion contains `runtime-corpus.json` for `CORPUS_PATH` and the acquired
+upstream license files under `licenses/upstream/`, but no raw content files.
+Both archives include the notice and full GFDL text for the approved NCO manual
+selection under `licenses/nco/`. Check each source's terms before publishing.
+
+Optional: `make corpus-export` writes just the JSON for
+[local runtime use](#runtime-use), not a distribution bundle.
 
 A failed build leaves the previous one unchanged; timeouts and server errors are
 retried up to three times. `corpus/local/` is git-ignored and is not a backup.

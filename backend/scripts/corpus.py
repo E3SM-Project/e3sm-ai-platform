@@ -5,7 +5,7 @@
 scope at its pinned revision and builds a validated local corpus; it is the only
 command that uses the network.  ``capture`` and ``refresh`` instead require a
 separate pinned local capture manifest with local Markdown content.  ``package``
-archives an approved build locally without uploading it.  ``coverage`` reports
+writes full and runtime archives for an approved build without uploading them.  ``coverage`` reports
 which expected documents each representative question retrieves and cites, and
 ``export`` writes a build as a runtime corpus JSON array for ``CORPUS_PATH``.
 """
@@ -78,7 +78,7 @@ def main() -> int:
         "--scope", type=Path, help="current source scope; fail if the build is out of date"
     )
     package_parser = commands.add_parser(
-        "package", help="archive an approved build with a checksum; never uploads"
+        "package", help="write full and runtime archives with checksums; never uploads"
     )
     package_parser.add_argument("root", type=Path, help="build directory from curate")
     package_parser.add_argument("output", type=Path, help="directory for the archive")
@@ -113,7 +113,9 @@ def main() -> int:
         elif args.command == "coverage":
             _print_coverage(measure_coverage(args.root, args.questions), args.output)
         elif args.command == "package":
-            print(package(args.root, args.output, args.version))
+            archive = package(args.root, args.output, args.version)
+            print(archive)
+            print(archive.with_name(f"e3sm-corpus-{args.version}-runtime.tar.gz"))
         elif args.command == "capture":
             capture(args.manifest, args.output)
         elif args.command == "refresh":

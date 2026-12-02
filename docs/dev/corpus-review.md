@@ -95,7 +95,11 @@ changes are merged, rebuild and review again.
 
 3. Record the review in the issue or pull request: reviewer, date,
    `snapshot_sha256` from `review.json`, coverage totals, gaps, and the archive's
-   SHA-256 from `corpus/local/release/e3sm-corpus-0.1.0.tar.gz.sha256`.
+   SHA-256 files in `corpus/local/release/` for the full and runtime archives.
+   After packaging succeeds, unpack both archives. Check their per-source
+   licenses and the NCO notice and full GFDL text. Confirm the full archive
+   retains the unchanged raw manual and the runtime archive contains the
+   approved excerpts in `runtime-corpus.json`.
 
-Packaging creates a local archive only. Publishing it, or replacing the packaged
-runtime corpus, needs a separate decision.
+Packaging creates local archives only. Publishing them or replacing the
+packaged runtime corpus needs a separate decision.
