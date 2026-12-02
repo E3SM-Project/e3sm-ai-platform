@@ -105,11 +105,6 @@ Waived as a merge requirement. @rajeeja can use the separate
   `sources.json`. Run `make corpus-validate` against the same build before
   packaging; make scope validation automatic as a follow-up.
 
-The independent pass found no blocker to merging the local curation workflow.
-Release approval is separate. Do not distribute the archive externally until
-E3SM Data Docs reuse permission and the NCO GFDL obligations are resolved for
-that distribution. The archive includes the full raw NCO manual.
-
 ## Review record
 
 | Field | Value |
@@ -123,6 +118,15 @@ that distribution. The archive includes the full raw NCO manual.
 | Coverage totals | 17 of 81 expected question–document pairs retrieved in the top 8; 10 of 18 draft questions cite an expected document. These are retrieval diagnostics, not answer-quality scores. |
 | Archive SHA-256 (optional) | |
 | Gaps or requested changes | Five draft questions retrieved no expected document (see section 1); all 18 have partial evidence (see the [source mapping](3-source-mapping.md)). Nine includes remain unresolved. Hosted HPC docs and campaign scripts are out of scope, and the Chrysalis and Perlmutter settings have not been tested on those machines. |
+
+## Final decision
+
+- **Merge PR #34.** The final agent pass found no blocker to the local curation
+  workflow. @rajeeja’s follow-up review can happen after merge.
+- **Hold public release.** Use the verified snapshot as the internal baseline
+  for PR #41. Resolve NCO distribution terms before publishing the archive
+  (raw manual and excerpts) or the runtime export (excerpts only). Merging
+  the PR is not release approval.
 
 [spot-md]: https://github.com/E3SM-Project/e3sm-unified/blob/a07ba82ffb3860680161ead07ba7a06015b58716/docs/introduction.md
 [spot-rst]: https://github.com/E3SM-Project/zstash/blob/f599015c0040a27e835adb1fd0ce8a8936360e23/docs/source/best_practices.rst
