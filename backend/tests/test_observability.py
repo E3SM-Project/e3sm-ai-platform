@@ -66,7 +66,11 @@ def test_query_spans_use_assist_namespace(monkeypatch: MonkeyPatch) -> None:
         result = service.query(QueryRequest(question="How do I submit an E3SM case?", top_k=3))
         spans = {span.name: span.attributes for span in exporter.get_finished_spans()}
 
-        assert spans["assist.query"] == {"assist.top_k": 3, "assist.include_evidence": True}
+        assert spans["assist.query"] == {
+            "assist.top_k": 3,
+            "assist.include_evidence": True,
+            "rag.corpus_snapshot_id": service.corpus_snapshot_id,
+        }
         assert spans["assist.route"] == {"assist.route": result.route}
     finally:
         provider.shutdown()

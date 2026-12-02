@@ -1,6 +1,6 @@
 # E3SM AI Platform
 
-E3SM AI Platform is the provider-independent backend prototype for **E3SM Assist**, a chat application that answers E3SM questions using a curated documentation corpus.
+E3SM AI Platform is a shared, provider-independent AI backend for E3SM knowledge retrieval, LLM access, and agentic workflows in scientific applications. Its current prototype powers **E3SM Assist**, a chat application that answers E3SM questions using curated documentation.
 
 Answers include citations and source provenance. When the available evidence is insufficient, the application explicitly says so.
 
@@ -64,7 +64,7 @@ See [Developer setup](docs/dev/setup.md) for optional retrieval modes and LLM pr
 
 ### Knowledge and retrieval
 
-- **Curated corpus:** 31 entries covering the E3SM User Guide, Running E3SM, EAM, EAMxx, ELM, Diagnostics, and E3SM-Unified.
+- **Curated corpus:** The bundled default covers E3SM setup and run guidance, EAM, EAMxx, ELM, E3SM Diagnostics, and E3SM-Unified. The [expanded corpus](corpus/README.md), loadable via `CORPUS_PATH`, adds CIME and MPAS documentation, E3SM Data Docs, tools such as zppy, zstash, and xCDAT, and selected run scripts, machine configurations, and NCO manual excerpts.
 - **Retrieval modes:** Deterministic lexical retrieval by default, with optional semantic and hybrid modes using LlamaIndex and Hugging Face embeddings.
 - **Evidence checks:** Relevance filtering, source provenance, and citations.
 
@@ -122,6 +122,11 @@ See [Architecture](docs/dev/architecture.md) for routing, ingestion, retrieval s
 | Start the API                                                        | `make backend-start`                                                 |
 | Start the web client                                                 | `make frontend-start`                                                |
 | Remove generated builds, retrieval data, caches, and Python bytecode | `make clean`                                                         |
+| Build the local corpus from `corpus/sources.json` (uses the network) | `make corpus-curate`                                                 |
+| Validate the local corpus build offline                              | `make corpus-validate`                                               |
+| Report representative-question coverage of the local corpus          | `make corpus-coverage`                                               |
+| Export the local corpus for `CORPUS_PATH` in `backend/.env`          | `make corpus-export`                                                 |
+| Write full and runtime archives for an approved corpus build         | `make corpus-package VERSION=<label>`                                |
 | Start the local tracing stack                                        | `make observability-up`                                              |
 | Check tracing stack status                                           | `make observability-status`                                          |
 | View tracing stack logs                                              | `make observability-logs`                                            |
@@ -141,7 +146,7 @@ The optional tracing stack uses Docker Compose. See [Observability](docs/dev/obs
 
 ## Limitations
 
-- The corpus is small and may not reflect current E3SM documentation. Answer quality depends on coverage, chunking, and retrieval configuration.
+- The [curated corpus](docs/dev/corpus-curation.md) covers selected E3SM components and tools at pinned revisions, not all tools or the latest upstream documentation. Answer quality depends on coverage, chunking, and retrieval configuration.
 - Web and operational connectors are extension points without bundled live production implementations.
 - Authentication, access control, and persistent conversation history are not implemented.
 - The optional OpenAI-compatible provider requires a backend-only API key and base URL; optional Argo requires an ANL username and the ANL network. Never place secrets in the frontend or commit them. See [Developer setup](docs/dev/setup.md).
