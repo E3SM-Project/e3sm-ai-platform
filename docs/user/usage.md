@@ -1,6 +1,6 @@
-# E3SM Compass usage guide
+# E3SM Assist usage guide
 
-E3SM Compass is a local prototype assistant for questions supported by a curated
+E3SM Assist is a local prototype assistant for questions supported by a curated
 E3SM documentation corpus. It answers from accepted curated evidence when
 available, otherwise it returns an explicit insufficient-evidence response for
 current web, live operational/tool, or unsupported requests.
@@ -72,7 +72,7 @@ accepted evidence. Non-curated routes return no accepted evidence or citations.
 
 ## Answer process
 
-E3SM Compass uses retrieval-augmented generation (RAG) to:
+E3SM Assist uses retrieval-augmented generation (RAG) to:
 
 1. Search the curated E3SM documentation corpus for relevant passages.
 2. Rank top candidates with the configured retrieval mode. The default

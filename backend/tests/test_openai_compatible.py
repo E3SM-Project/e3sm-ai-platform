@@ -12,7 +12,7 @@ import httpx2
 import pytest
 from openai import APIStatusError
 
-from e3sm_ai_platform.application.service import CompassService, build_provider_generator
+from e3sm_ai_platform.application.service import AssistService, build_provider_generator
 from e3sm_ai_platform.domain.models import (
     Evidence,
     GenerationMode,
@@ -288,6 +288,7 @@ def test_prompt_contains_question_evidence_and_constraints() -> None:
 
     assert messages[0]["role"] == "system"
     assert messages[0]["content"] == SYSTEM_PROMPT
+    assert messages[0]["content"].startswith("You are E3SM Assist.")
     assert messages[1]["role"] == "user"
     assert "How do I choose a compset?" in messages[1]["content"]
     assert "user-guide:compsets" in messages[1]["content"]
@@ -672,9 +673,9 @@ def test_provider_selection_is_exclusive(clear_provider_env: None) -> None:
 
 
 def test_bad_base_url_does_not_break_service_construction() -> None:
-    """CompassService is built lazily; a construction error would 500 every request."""
+    """AssistService is built lazily; a construction error would 500 every request."""
     client, fake = _client(base_url="http://gateway.example.org/v1")
-    service = CompassService(
+    service = AssistService(
         generator=OpenAICompatibleEvidenceGenerator(client),
         settings=load_settings(load_dotenv_file=False),
     )
@@ -689,7 +690,7 @@ def test_bad_base_url_does_not_break_service_construction() -> None:
 
 
 def test_service_uses_deterministic_default_without_provider(clear_provider_env: None) -> None:
-    service = CompassService(settings=load_settings(load_dotenv_file=False))
+    service = AssistService(settings=load_settings(load_dotenv_file=False))
 
     response = service.query(QueryRequest(question="How do I choose an E3SM compset?"))
 
@@ -699,7 +700,7 @@ def test_service_uses_deterministic_default_without_provider(clear_provider_env:
 
 def test_service_routes_through_provider_when_configured(clear_provider_env: None) -> None:
     client, fake = _client(FakeCompletions(_sdk_response("Compsets select the component set.")))
-    service = CompassService(
+    service = AssistService(
         generator=OpenAICompatibleEvidenceGenerator(client),
         settings=load_settings(load_dotenv_file=False),
     )

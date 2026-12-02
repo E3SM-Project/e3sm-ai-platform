@@ -26,7 +26,7 @@ help:
 	  '  frontend-typecheck            Run TypeScript type checks' \
 	  '  frontend-build                Build the frontend for production' '' \
 	  'Evaluation:' \
-	  '  evaluation-test               Run E3SM Compass contract evaluation' \
+	  '  evaluation-test               Run E3SM Assist contract evaluation' \
 	  '  evaluation-lint               Run Ruff on evaluation code' \
 	  '  evaluation-typecheck          Run ty on evaluation code' '' \
 	  'Observability:' \
@@ -99,7 +99,7 @@ frontend-build:
 # =============================================================================
 
 evaluation-test:
-	E3SM_COMPASS_EVALUATOR=e3sm_ai_platform.evaluation:evaluate uv run --all-packages pytest evaluation
+	E3SM_ASSIST_EVALUATOR=e3sm_ai_platform.evaluation:evaluate uv run --all-packages pytest evaluation
 
 evaluation-lint:
 	uv run --all-packages ruff check evaluation

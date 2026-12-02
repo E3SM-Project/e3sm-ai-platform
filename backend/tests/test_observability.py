@@ -1,8 +1,14 @@
 import logging
 from pathlib import Path
 
-from pytest import LogCaptureFixture
+from opentelemetry import trace
+from opentelemetry.sdk.trace import TracerProvider
+from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+from pytest import LogCaptureFixture, MonkeyPatch
 
+from e3sm_ai_platform.application.service import AssistService
+from e3sm_ai_platform.domain.models import QueryRequest
 from e3sm_ai_platform.infrastructure.observability import (
     LOGGER_NAME,
     JsonFormatter,
@@ -47,6 +53,23 @@ def test_configure_observability_uses_configured_log_identity() -> None:
                 logger.removeHandler(handler)
         for handler, formatter in original_formatters.items():
             handler.setFormatter(formatter)
+
+
+def test_query_spans_use_assist_namespace(monkeypatch: MonkeyPatch) -> None:
+    exporter = InMemorySpanExporter()
+    provider = TracerProvider()
+    provider.add_span_processor(SimpleSpanProcessor(exporter))
+    monkeypatch.setattr(trace, "get_tracer", provider.get_tracer)
+
+    try:
+        service = AssistService(settings=Settings())
+        result = service.query(QueryRequest(question="How do I submit an E3SM case?", top_k=3))
+        spans = {span.name: span.attributes for span in exporter.get_finished_spans()}
+
+        assert spans["assist.query"] == {"assist.top_k": 3, "assist.include_evidence": True}
+        assert spans["assist.route"] == {"assist.route": result.route}
+    finally:
+        provider.shutdown()
 
 
 def test_startup_configuration_excludes_secrets() -> None:

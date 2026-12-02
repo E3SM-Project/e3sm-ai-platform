@@ -1,4 +1,4 @@
-"""Synchronous E3SM Compass evaluator adapter."""
+"""Synchronous E3SM Assist evaluator adapter."""
 
 from __future__ import annotations
 
@@ -6,12 +6,12 @@ from functools import lru_cache
 from typing import Any
 
 from e3sm_ai_platform.application.generation import generate_response
-from e3sm_ai_platform.application.service import CompassService
+from e3sm_ai_platform.application.service import AssistService
 from e3sm_ai_platform.domain.models import QueryRequest
 
 
 @lru_cache(maxsize=1)
-def _service() -> CompassService:
+def _service() -> AssistService:
     """Return the evaluator's cached application service without HTTP wiring.
 
     Generation is pinned to the deterministic generator regardless of
@@ -20,11 +20,11 @@ def _service() -> CompassService:
     any LLM provider configured in ``backend/.env`` would otherwise turn every
     run into live, non-reproducible, billable model calls.
     """
-    return CompassService(generator=generate_response)
+    return AssistService(generator=generate_response)
 
 
 def evaluate(question: str) -> dict[str, Any]:
-    """Return the stable E3SM Compass evaluator mapping contract."""
+    """Return the stable E3SM Assist evaluator mapping contract."""
     response = _service().query(QueryRequest(question=question, top_k=6, include_evidence=True))
     evidence = [item.model_dump(mode="json") for item in response.retrieved_evidence]
 

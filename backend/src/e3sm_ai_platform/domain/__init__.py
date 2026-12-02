@@ -1,1 +1,1 @@
-"""Domain types for E3SM Compass."""
+"""Domain types for E3SM Assist."""

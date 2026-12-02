@@ -1,4 +1,4 @@
-# E3SM Compass prototype status
+# E3SM Assist prototype status
 
 This document is limited to current status and evidence. For setup, usage,
 architecture, evaluation, observability, and roadmap guidance, use the canonical
@@ -44,7 +44,7 @@ guides linked from [../README.md](../README.md).
 - Backend verification is covered by pytest, Ruff, and ty targets in the
   Makefile; see [setup.md](setup.md) for canonical validation guidance.
 - Evaluation verification is covered by deterministic pytest checks run with
-  `E3SM_COMPASS_EVALUATOR=e3sm_ai_platform.evaluation:evaluate`.
+  `E3SM_ASSIST_EVALUATOR=e3sm_ai_platform.evaluation:evaluate`.
 - Frontend verification is covered by Vitest, ESLint, TypeScript type checking,
   and production Vite build targets in the Makefile.
 - Backend startup target is `e3sm_ai_platform.api.app:app`.

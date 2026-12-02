@@ -2,7 +2,7 @@
 
 ## Reporting a vulnerability
 
-Report suspected vulnerabilities in E3SM AI Platform or E3SM Compass through
+Report suspected vulnerabilities in E3SM AI Platform or E3SM Assist through
 [GitHub private vulnerability reporting](https://github.com/E3SM-Project/e3sm-ai-platform/security/advisories/new).
 You can also open the repository's **Security → Advisories** page and select
 **Report a vulnerability**.

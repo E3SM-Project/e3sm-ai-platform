@@ -1,6 +1,6 @@
 # E3SM AI Platform
 
-E3SM AI Platform is the provider-independent backend prototype for **E3SM Compass**, a chat application that answers E3SM questions using a curated documentation corpus.
+E3SM AI Platform is the provider-independent backend prototype for **E3SM Assist**, a chat application that answers E3SM questions using a curated documentation corpus.
 
 Answers include citations and source provenance. When the available evidence is insufficient, the application explicitly says so.
 
@@ -50,7 +50,7 @@ See [Developer setup](docs/dev/setup.md) for optional retrieval modes and LLM pr
 
 ## Features
 
-### E3SM Compass frontend
+### E3SM Assist frontend
 
 - **Chat interface:** React/TypeScript UI with loading and error states.
 - **Answer inspection:** Citations, expandable evidence, and route/source debugging.
@@ -80,7 +80,7 @@ The frontend sends questions to `POST /query`. During development, Vite proxies 
 
 ```mermaid
 flowchart TD
-    UI["E3SM Compass frontend"] -->|POST /query| API["FastAPI backend"]
+    UI["E3SM Assist frontend"] -->|POST /query| API["FastAPI backend"]
     API --> Router["Deterministic routing"]
     Router --> Retrieval["Retrieval and evidence checks"]
     Corpus["Local curated corpus"] --> Retrieval

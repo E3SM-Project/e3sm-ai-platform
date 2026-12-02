@@ -10,6 +10,13 @@ from e3sm_ai_platform.infrastructure.observability import JsonFormatter
 client = TestClient(app)
 
 
+def test_openapi_title_uses_assistant_name() -> None:
+    response = client.get("/openapi.json")
+
+    assert response.status_code == 200
+    assert response.json()["info"]["title"] == "E3SM Assist"
+
+
 def test_health_reports_corpus() -> None:
     response = client.get("/health")
 

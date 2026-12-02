@@ -15,7 +15,7 @@ from e3sm_ai_platform.domain.models import Evidence
 # Deterministic context bound so prompts cannot grow without limit as corpus/retrieval expands.
 MAX_EVIDENCE_PROMPT_CHARS = 8_000
 SYSTEM_PROMPT = (
-    "You are E3SM Compass. Answer only from the provided E3SM evidence. "
+    "You are E3SM Assist. Answer only from the provided E3SM evidence. "
     "Do not add claims beyond the sources. If the evidence is insufficient, say so. "
     "Do not invent citations; the server attaches citations separately."
 )

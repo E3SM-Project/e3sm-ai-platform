@@ -41,7 +41,7 @@ make evaluation-test
 The Makefile expands that target to:
 
 ```bash
-E3SM_COMPASS_EVALUATOR=e3sm_ai_platform.evaluation:evaluate uv run --all-packages pytest evaluation
+E3SM_ASSIST_EVALUATOR=e3sm_ai_platform.evaluation:evaluate uv run --all-packages pytest evaluation
 ```
 
 ## Frontend package
@@ -88,7 +88,7 @@ Common local settings are:
   Blank also uses `0.0`; it does not omit the field. If the provider explicitly
   rejects temperature, `/query` returns HTTP 503 with
   `detail.code=unsupported_temperature` instead of a deterministic fallback.
-  Compass displays the configuration error. Set
+  E3SM Assist displays the configuration error. Set
   `OPENAI_COMPATIBLE_TEMPERATURE=omit` in `backend/.env` and restart the backend
   to stop sending the parameter. Detection happens on a provider request, not
   at startup; other provider failures still use the deterministic fallback.

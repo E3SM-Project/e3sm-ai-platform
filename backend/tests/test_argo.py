@@ -10,7 +10,7 @@ from typing import Any
 import httpx
 import pytest
 
-from e3sm_ai_platform.application.service import CompassService, build_provider_generator
+from e3sm_ai_platform.application.service import AssistService, build_provider_generator
 from e3sm_ai_platform.domain.models import (
     Evidence,
     GenerationMode,
@@ -275,7 +275,7 @@ def test_argo_rejects_non_https_base_url_before_sending() -> None:
 def test_argo_bad_base_url_does_not_break_service_construction() -> None:
     """Construction must succeed so the API keeps serving with fallback.
 
-    CompassService is built lazily on the first request. If the client raised
+    AssistService is built lazily on the first request. If the client raised
     here, every request including /health would return 500 and the documented
     deterministic fallback would never run.
     """
@@ -286,7 +286,7 @@ def test_argo_bad_base_url_does_not_break_service_construction() -> None:
         base_url="http://apps.inside.anl.gov/argoapi",
         transport=transport,
     )
-    service = CompassService(
+    service = AssistService(
         generator=ArgoEvidenceGenerator(client),
         settings=load_settings(load_dotenv_file=False),
     )
@@ -497,7 +497,7 @@ def test_argo_is_selected_only_when_named(clear_argo_env: None) -> None:
 
 
 def test_service_uses_deterministic_default_without_argo_user(clear_argo_env: None) -> None:
-    service = CompassService(settings=load_settings(load_dotenv_file=False))
+    service = AssistService(settings=load_settings(load_dotenv_file=False))
 
     response = service.query(QueryRequest(question="How do I choose an E3SM compset?"))
 
@@ -510,7 +510,7 @@ def test_service_routes_through_argo_when_configured(clear_argo_env: None) -> No
     client = ArgoChatClient(
         user="testuser", model="gpt4o", base_url=DEFAULT_ARGO_BASE_URL, transport=transport
     )
-    service = CompassService(
+    service = AssistService(
         generator=ArgoEvidenceGenerator(client),
         settings=load_settings(load_dotenv_file=False),
     )

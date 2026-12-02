@@ -1,4 +1,4 @@
-"""Application service for retrieval-backed E3SM Compass responses."""
+"""Application service for retrieval-backed E3SM Assist responses."""
 
 from __future__ import annotations
 
@@ -44,7 +44,7 @@ def build_provider_generator(settings: Settings) -> Generator | None:
     return build_openai_compatible_generator(settings) or build_argo_generator(settings)
 
 
-class CompassService:
+class AssistService:
     """Application service wiring retrieval, routing, and response generation."""
 
     def __init__(
@@ -66,9 +66,9 @@ class CompassService:
     def query(self, request: QueryRequest) -> QueryResponse:
         """Answer a request using retrieval, routing, and generation."""
         tracer = trace.get_tracer(__name__)
-        with tracer.start_as_current_span("compass.query") as query_span:
-            query_span.set_attribute("compass.top_k", request.top_k)
-            query_span.set_attribute("compass.include_evidence", request.include_evidence)
+        with tracer.start_as_current_span("assist.query") as query_span:
+            query_span.set_attribute("assist.top_k", request.top_k)
+            query_span.set_attribute("assist.include_evidence", request.include_evidence)
             with tracer.start_as_current_span("rag.retrieve") as retrieve_span:
                 candidates = self.store.search(request.question, max(request.top_k, 8))
                 retrieve_span.set_attribute("rag.candidate_count", len(candidates))
@@ -79,9 +79,9 @@ class CompassService:
                 accept_span.set_attribute("rag.accepted_count", len(accepted))
                 if accepted:
                     accept_span.set_attribute("rag.accepted_top_score", accepted[0].score)
-            with tracer.start_as_current_span("compass.route") as route_span:
+            with tracer.start_as_current_span("assist.route") as route_span:
                 decision = self.router.route(request.question, accepted)
-                route_span.set_attribute("compass.route", decision.route.value)
+                route_span.set_attribute("assist.route", decision.route.value)
             evidence = accepted if decision.route.value == "curated" else candidates
             with tracer.start_as_current_span("generation.generate") as generate_span:
                 response = self.generator(

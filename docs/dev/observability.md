@@ -1,6 +1,6 @@
 # Observability guide
 
-This guide describes observability expectations for the current E3SM Compass
+This guide describes observability expectations for the current E3SM Assist
 prototype and separates the implemented baseline from deployment and governance
 work that must be completed before production use. The implementation status in
 [`prototype-status.md`](prototype-status.md) remains the source of truth for
@@ -32,7 +32,7 @@ delivered features; this document focuses on durable operating guidance.
 
 Telemetry `service.name` identifies each emitting process: the backend API uses
 `e3sm-ai-platform-backend`, and a future browser frontend uses
-`e3sm-compass-frontend`.
+`e3sm-assist-frontend`.
 
 Not currently implemented:
 
@@ -146,10 +146,11 @@ intended durable topology is:
    and a sanitized `generation.provider_error` code when the call fails. The
    Argo span also records `generation.model`.
 
-Current backend span names are implementation-oriented (`compass.query`,
-`rag.retrieve`, `rag.accept`, `compass.route`, and `generation.generate`). Treat
+Current backend span names are implementation-oriented (`assist.query`,
+`rag.retrieve`, `rag.accept`, `assist.route`, and `generation.generate`). Treat
 the topology above as the long-term naming/coverage goal, especially for adding
-separate frontend and provider spans.
+separate frontend and provider spans. Update existing dashboards and queries to
+use `assist.*` instead of `compass.*` for span names and attributes.
 
 Recommended low-cardinality span attributes:
 
@@ -235,7 +236,7 @@ Recommended fields:
 | `timestamp` | RFC 3339 UTC timestamp. |
 | `level` | `INFO`, `WARN`, or `ERROR`. |
 | `event` | Stable event name. |
-| `service` | Emitting process name, such as `e3sm-ai-platform-backend` or future `e3sm-compass-frontend`. |
+| `service` | Emitting process name, such as `e3sm-ai-platform-backend` or future `e3sm-assist-frontend`. |
 | `environment` | Deployment environment label. |
 | `request_id` | Propagated request ID once implemented. |
 | `trace_id` | OpenTelemetry trace ID once implemented. |
