@@ -64,7 +64,7 @@ See [Developer setup](docs/dev/setup.md) for optional retrieval modes and LLM pr
 
 ### Knowledge and retrieval
 
-- **Curated corpus:** A bundled default covers the E3SM User Guide, Running E3SM, EAM, EAMxx, ELM, Diagnostics, and E3SM-Unified. An expanded curated build can be loaded via `CORPUS_PATH`.
+- **Curated corpus:** The bundled default covers E3SM setup and run guidance, EAM, EAMxx, ELM, E3SM Diagnostics, and E3SM-Unified. The [expanded corpus](corpus/README.md), loadable via `CORPUS_PATH`, adds CIME and MPAS documentation, E3SM Data Docs, tools such as zppy, zstash, and xCDAT, and selected run scripts, machine configurations, and NCO manual excerpts.
 - **Retrieval modes:** Deterministic lexical retrieval by default, with optional semantic and hybrid modes using LlamaIndex and Hugging Face embeddings.
 - **Evidence checks:** Relevance filtering, source provenance, and citations.
 

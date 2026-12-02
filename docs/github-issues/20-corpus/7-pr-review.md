@@ -80,7 +80,8 @@ The expanded 100-question synthetic evaluation set is reviewed separately in
 
 ## 3. Colleague review (about 45 minutes)
 
-Waived by the author. See the separate final agent pass below.
+Waived as a merge requirement. @rajeeja can use the separate
+[follow-up checklist](8-colleague-review.md) to review the build after merge.
 
 ## 4. Final agent pass (2026-12-02)
 
@@ -115,7 +116,7 @@ that distribution. The archive includes the full raw NCO manual.
 | --- | --- |
 | Agent pre-review | Section 1, 2026-11-10 |
 | Author / date | @tomvothecoder (PR author); agent-assisted checks completed 2026-12-02 |
-| Colleague review | Waived by the author |
+| Colleague review | Not required for merge; [follow-up checklist](8-colleague-review.md) |
 | Final agent pass / date | Section 4, 2026-12-02 |
 | Release approval | Not granted |
 | `snapshot_sha256` (author / final pass) | Both: `fa6a9a2d514aeda9f60306ba46024354eb2d69a23b9006cd8a299b53f7d9d626` |
