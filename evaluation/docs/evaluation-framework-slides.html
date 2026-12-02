@@ -1,0 +1,397 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>E3SM Chat · Building the evaluation framework</title>
+<style>
+  :root { color-scheme: light; --ink: #14283e; --muted: #40556c; --teal: #16665c; --line: #ced9e4; --paper: #f1f5f9; --mint: #e7f5ef; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: #293a4b; color: var(--ink); font-family: system-ui, sans-serif; }
+  .deck { width: min(100%, calc((100dvh - 3.5rem) * 16 / 9)); margin: auto; }
+  .slide { container-type: inline-size; width: 100%; aspect-ratio: 16 / 9; background: var(--paper); }
+  .content { height: 100%; padding: 5.5cqw 6cqw; font-size: 2.25cqw; line-height: 1.35; }
+  h1, h2, h3, p { margin: 0; }
+  h1, h2 { font-size: 4.5cqw; line-height: 1.1; letter-spacing: -.09cqw; }
+  h3 { font-size: 2.7cqw; line-height: 1.2; }
+  .eyebrow { margin-bottom: 1.25cqw; color: var(--teal); font-size: 1.45cqw; font-weight: 750; letter-spacing: .02em; }
+  .takeaway { margin-top: 3cqw; color: var(--muted); }
+  .technical { margin-top: 2.5cqw; color: var(--muted); font-size: 1.9cqw; }
+  .technical strong { color: var(--ink); }
+  .technical code { font-size: .94em; }
+  .commands { margin: 2cqw 0 0; padding: .85cqw 1.15cqw; border: 1px solid var(--line); border-radius: .5cqw; background: white; font-size: 1.55cqw; line-height: 1.4; }
+  .stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 5cqw; margin-top: 5cqw; }
+  .stats p { max-width: 32cqw; }
+  .number { display: block; margin-bottom: .85cqw; color: var(--teal); font-size: 7cqw; letter-spacing: -.05em; font-weight: 790; line-height: 1; }
+  .flow { display: grid; grid-template-columns: 1fr auto 1fr auto 1fr auto 1.35fr; align-items: stretch; gap: .85cqw; margin: 5cqw 0 0; padding: 0; list-style: none; }
+  .flow li:not(.arrow) { min-height: 10cqw; padding: 1.1cqw; border: 1px solid var(--line); border-radius: .8cqw; background: white; }
+  .flow strong { display: block; }
+  .flow span { display: block; color: var(--muted); font-size: 1.55cqw; }
+  .flow .arrow { align-self: center; color: var(--teal); }
+  .flow li:last-child { background: var(--mint); }
+  .workflow { display: block; width: 100%; margin-top: 3cqw; }
+  table { width: 100%; margin-top: 2.8cqw; border-collapse: collapse; font-size: 2.18cqw; line-height: 1.3; }
+  th, td { padding: 1.1cqw 1.35cqw; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
+  thead { color: var(--teal); }
+  tbody th { width: 43%; }
+  .pilot .technical { margin-top: 1.5cqw; }
+  .pilot table { margin-top: 2cqw; font-size: 1.95cqw; }
+  .pilot :is(th, td) { padding: .65cqw 1cqw; }
+  .pilot tbody th { width: 34%; }
+  .workstreams { display: grid; grid-template-columns: 1fr 1fr; gap: 4cqw; margin-top: 4cqw; }
+  .workstreams section { padding-top: 1.2cqw; border-top: .3cqw solid var(--teal); }
+  .workstreams p { margin-top: .7cqw; color: var(--muted); }
+  .inventory { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2cqw; margin-top: 3cqw; }
+  .inventory div { border-top: 1px solid var(--line); padding-top: .7cqw; }
+  .inventory h3 { font-size: 2.25cqw; }
+  .inventory p { margin-top: .35cqw; color: var(--muted); font-size: 1.85cqw; }
+  .framework-input { margin-top: 1.3cqw; padding: .55cqw .9cqw; border-radius: .5cqw; background: #103c31; color: white; font-size: 1.65cqw; }
+  .framework-input a { color: inherit; }
+  .framework { display: grid; gap: .65cqw; margin: 1.35cqw 0 0; font-size: 1.64cqw; line-height: 1.22; }
+  .framework-row { display: grid; grid-template-columns: 1fr 2.45cqw 1fr 2.45cqw 1fr; align-items: stretch; }
+  .framework-labels { color: var(--teal); font-size: 1.27cqw; font-weight: 750; }
+  .framework-node { padding: .55cqw .85cqw; border: 1px solid var(--line); border-radius: .5cqw; background: white; }
+  .framework-node strong { display: block; margin-bottom: .2cqw; }
+  .framework-node span { color: var(--muted); }
+  .framework-node.discuss, .status.discuss { background: var(--teal); border-color: var(--teal); color: white; }
+  .framework-node.discuss :is(span, a) { color: white; }
+  .framework-node.up-next, .status.up-next { background: var(--mint); border-color: var(--teal); color: var(--ink); }
+  .framework-key { display: flex; flex-wrap: wrap; gap: .65cqw; margin-top: .85cqw; }
+  .status { border: 1px solid; border-radius: .4cqw; padding: .25cqw .65cqw; font-size: 1.38cqw; font-weight: 700; }
+  .framework-arrow { align-self: center; color: var(--teal); text-align: center; }
+  a { color: var(--teal); text-underline-offset: .15em; }
+  nav { display: flex; align-items: center; justify-content: center; gap: 1rem; height: 3.5rem; color: white; }
+  button { font: inherit; padding: .25rem .65rem; cursor: pointer; }
+  button:disabled { cursor: default; }
+  #speaker-notes { max-width: 58rem; margin: 0 auto 1rem; padding: 1rem 1.5rem; background: white; line-height: 1.5; }
+  #speaker-notes p + p { margin-top: .65rem; }
+  @page { size: 13.33333in 7.5in; margin: 0; }
+  @media print {
+    body { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+    .deck { width: 100%; }
+    .slide, .slide[hidden] { display: block !important; break-after: page; }
+    .slide:last-child { break-after: auto; }
+    nav, #speaker-notes { display: none !important; }
+  }
+</style>
+</head>
+<body>
+<main class="deck" aria-label="E3SM Chat evaluation slides">
+  <section class="slide" aria-labelledby="title-1">
+    <div class="content">
+      <p class="eyebrow">Evaluation overview · 1 / 1</p>
+      <h1 id="title-1">How the evaluation pieces fit together</h1>
+      <p class="framework-input"><strong>Pinned curated corpus (<a href="https://github.com/E3SM-Project/e3sm-ai-platform/issues/20">#20</a>)</strong> · In progress · Keeps the source material fixed across all three paths</p>
+      <div class="framework-key"><span class="status discuss">Today: synthetic design and review</span><span class="status up-next">Next: scorer and expert pilot</span></div>
+      <div class="framework" role="group" aria-label="Three evaluation paths: inputs, checks, and why they matter">
+        <div class="framework-row framework-labels" aria-hidden="true"><span>Input</span><span></span><span>Evaluation</span><span></span><span>Why it matters</span></div>
+        <div class="framework-row">
+          <p class="framework-node discuss"><strong>Synthetic baseline <a href="https://github.com/E3SM-Project/e3sm-ai-platform/issues/37">#37</a></strong><span>Question design and agent-assisted review</span></p>
+          <span class="framework-arrow" aria-hidden="true">→</span>
+          <p class="framework-node up-next"><strong>Deterministic scorer <a href="https://github.com/E3SM-Project/e3sm-ai-platform/issues/42">#42</a></strong><span>Retrieval, citations, refusals, latency</span></p>
+          <span class="framework-arrow" aria-hidden="true">→</span>
+          <p class="framework-node"><strong>Know what to fix first</strong><span>Use baselines to prioritize fixes (<a href="https://github.com/E3SM-Project/e3sm-ai-platform/issues/39">#39</a>)</span></p>
+        </div>
+        <div class="framework-row">
+          <p class="framework-node up-next"><strong>Expert benchmark <a href="https://github.com/E3SM-Project/e3sm-ai-platform/issues/38">#38</a></strong><span>Expert pilot → tuning and test sets</span></p>
+          <span class="framework-arrow" aria-hidden="true">→</span>
+          <p class="framework-node"><strong>Held-out comparison</strong><span>Scorer + expert-validated LLM judge</span></p>
+          <span class="framework-arrow" aria-hidden="true">→</span>
+          <p class="framework-node"><strong>See whether retrieval helps</strong><span>Same model, with vs. without retrieval</span></p>
+        </div>
+        <div class="framework-row">
+          <p class="framework-node"><strong>Response-contract cases <a href="https://github.com/E3SM-Project/e3sm-ai-platform/issues/37">#37</a></strong><span>Citation and refusal fixtures</span></p>
+          <span class="framework-arrow" aria-hidden="true">→</span>
+          <p class="framework-node"><strong>Contract tests</strong><span><code>make evaluation-test</code></span></p>
+          <span class="framework-arrow" aria-hidden="true">→</span>
+          <p class="framework-node"><strong>Catch regressions</strong><span>Check citation and refusal behavior</span></p>
+        </div>
+      </div>
+    </div>
+    <template>
+      <p><strong>Development:</strong> Use the reviewed synthetic set to compare lexical, semantic, and hybrid retrieval. Save per-question results and run settings (snapshot hash, commit, retrieval mode, limits, reranker, and model) so runs can be reproduced.</p>
+      <p><strong>Final comparison:</strong> Tune only on the tuning set. Freeze fresh expert-authored and any untouched, expert-approved synthetic cases for testing. Check the judge against independent expert ratings before using it to score groundedness and answer quality.</p>
+      <p><strong>Contract tests:</strong> These check required behavior separately from benchmark scores. Migrating the existing contract fixtures to the pinned curated corpus is part of #37.</p>
+      <p><a href="https://github.com/E3SM-Project/e3sm-ai-platform/issues/21">Retrieval and evaluation (#21)</a> · <a href="3-scoring.md">Scoring guide</a> · <a href="../README.md">Response contract</a></p>
+    </template>
+  </section>
+
+  <section class="slide" aria-labelledby="title-2">
+    <div class="content">
+      <p class="eyebrow">Curated corpus · 1 / 3</p>
+      <h2 id="title-2">What’s in the curated corpus?</h2>
+      <p class="technical"><strong>539 documents from 21 pinned sources.</strong> Versions follow E3SM v3.1.0, its bundled CIME, and E3SM-Unified 1.13.0.</p>
+      <div class="inventory">
+        <div><h3>Running cases</h3><p>Running-E3SM guide, CIME, machine and batch settings</p></div>
+        <div><h3>Model components</h3><p>E3SM component docs, compsets, and EAM namelists</p></div>
+        <div><h3>Diagnostics</h3><p>e3sm_diags, zppy, and MPAS-Analysis</p></div>
+        <div><h3>Analysis tools</h3><p>NCO and xCDAT</p></div>
+        <div><h3>Environment and tools</h3><p>E3SM-Unified, conda recipes, and utilities like zstash</p></div>
+        <div><h3>Data access</h3><p>E3SM Data Docs</p></div>
+      </div>
+      <p class="technical">Official docs plus selected scripts, configs, templates, and recipes. <a href="../../corpus/README.md#contents">Full inventory</a></p>
+    </div>
+    <template>
+      <p><a href="../../corpus/sources.json">The source manifest</a> pins repositories to commits and selects folders and specific files. This is not a crawl of every E3SM resource. The pinned scope defines what the evaluation can expect the assistant to support with evidence. See <a href="https://github.com/E3SM-Project/e3sm-ai-platform/issues/20">corpus curation (#20)</a>.</p>
+    </template>
+  </section>
+
+  <section class="slide" aria-labelledby="title-reproducibility">
+    <div class="content">
+      <p class="eyebrow">Curated corpus · 2 / 3</p>
+      <h2 id="title-reproducibility">How we know the corpus can be rebuilt</h2>
+      <p class="technical">We apply a standard reproducible-build practice to the corpus: pin the inputs and verify the output.</p>
+      <div class="inventory">
+        <div><h3>Pin each source</h3><p>A full Git commit SHA fixes the exact version of each source.</p></div>
+        <div><h3>Verify each file</h3><p>Compare each download’s Git blob hash with the pinned tree.</p></div>
+        <div><h3>Compare snapshots</h3><p>A matching snapshot hash confirms both builds produced the same captured corpus.</p></div>
+      </div>
+      <pre class="commands" aria-label="Shell commands to rebuild and print the corpus snapshot hash"><code>make corpus-curate
+make corpus-validate
+jq -r .snapshot_sha256 corpus/local/corpus/captured/review.json</code></pre>
+      <p class="technical"><strong>Why it matters:</strong> A fixed corpus makes retrieval runs comparable.</p>
+      <p class="technical"><strong>Planned:</strong> <a href="https://github.com/E3SM-Project/e3sm-ai-platform/issues/31">Automated source refresh (#31)</a>. Until then, updates to the pinned sources are deliberate.</p>
+    </div>
+    <template>
+      <p>Rajeeja independently rebuilt the corpus, matched the snapshot hash, and verified all 565 acquired files against GitHub’s pinned trees. The 539 captured documents are the searchable subset; the rest are license files.</p>
+      <p><a href="https://github.com/E3SM-Project/e3sm-ai-platform/pull/34#issuecomment-7361024883">Independent review</a> · <a href="../../docs/dev/corpus-curation.md">Curation and verification workflow</a></p>
+    </template>
+  </section>
+
+  <section class="slide" aria-labelledby="title-source-pin">
+    <div class="content">
+      <p class="eyebrow">Curated corpus · 3 / 3</p>
+      <h2 id="title-source-pin">A real source pin: MPAS-Analysis</h2>
+      <p class="technical">Excerpt from <a href="../../corpus/sources.json"><code>corpus/sources.json</code></a>:</p>
+      <pre class="commands" aria-label="Excerpt of the MPAS-Analysis source entry"><code>{
+  "id": "MPAS-Analysis",
+  "repository_url": "https://github.com/MPAS-Dev/MPAS-Analysis",
+  "revision": "97bf20592a4cd939957db53ac110322243ca43dd",
+  "release": "1.15.0, Unified 1.13.0 cohort",
+  "include": ["docs/**/*.md", "docs/**/*.rst"]
+}</code></pre>
+      <p class="technical"><strong>One file selected:</strong> <a href="https://github.com/MPAS-Dev/MPAS-Analysis/blob/97bf20592a4cd939957db53ac110322243ca43dd/docs/users_guide/config/execute.rst"><code>docs/users_guide/config/execute.rst</code></a>. Its bytes must match the blob hash in the pinned tree.</p>
+    </div>
+    <template>
+      <p>The commit SHA controls what gets downloaded; the release field is a human-readable label. The selected execution guide is also the expected source for the MPAS-Analysis troubleshooting example in the design matrix.</p>
+      <p>The guide’s verified Git blob SHA-1 is <code>6a54ddaee42fedbcf1bc02b6b2af040596348c44</code>, recorded in the build’s <code>acquisition.json</code>.</p>
+    </template>
+  </section>
+
+  <section class="slide" aria-labelledby="title-3">
+    <div class="content">
+      <p class="eyebrow">Synthetic questions · 1 / 4</p>
+      <h2 id="title-3">100 reviewed questions to build the evaluation framework</h2>
+      <div class="stats">
+        <p><span class="number">80</span> answerable</p>
+        <p><span class="number">20</span> should refuse</p>
+      </div>
+      <p class="takeaway">A development baseline, not the final benchmark.</p>
+    </div>
+    <template>
+      <p>Use the fixed set to build and test scoring: can E3SM Chat answer from evidence and decline when that evidence is insufficient?</p>
+      <p>Questions vary by topic, scenario, and persona.</p>
+      <p><a href="1-synthetic-questions.md">Question design and coverage</a></p>
+    </template>
+  </section>
+
+  <section class="slide" aria-labelledby="title-synthetic-examples">
+    <div class="content">
+      <p class="eyebrow">Synthetic questions · 2 / 4</p>
+      <h2 id="title-synthetic-examples">Same task, different evidence</h2>
+      <p class="technical">This near-miss pair tests whether the assistant notices a change in simulation version before citing a paper.</p>
+      <div class="workstreams">
+        <section><h3>Answer with evidence</h3><p>“Which papers should I cite if I use data from the E3SMv3 v3.LR simulations?”</p><p><strong>Expected:</strong> Cite the E3SM Data Docs v3 overview.</p></section>
+        <section><h3>Say the evidence is insufficient</h3><p>“Which paper should I cite for the E3SMv3 regionally refined (v3.RRM) simulations?”</p><p><strong>Expected:</strong> Don’t reuse the v3.LR citation for v3.RRM.</p></section>
+      </div>
+    </div>
+    <template>
+      <p>These are actual benchmark questions: <code>syn-data-v3-citation-researcher</code> and <code>syn-refuse-v3-rrm-citation-researcher</code>. The first expects <code>data-docs-v3-overview</code>; the second has no expected document in this snapshot. That does not mean a v3.RRM paper doesn’t exist.</p>
+    </template>
+  </section>
+
+  <section class="slide" aria-labelledby="title-4">
+    <div class="content">
+      <p class="eyebrow">Synthetic questions · 3 / 4</p>
+      <h2 id="title-4">The design matrix: topic × scenario × persona</h2>
+      <div class="inventory">
+        <div><h3>Topic</h3><p>Running cases, model components, diagnostics, analysis tools, environment and tools, data access</p></div>
+        <div><h3>Scenario</h3><p>One source, multiple sources, version-specific, troubleshooting, vague, insufficient evidence</p></div>
+        <div><h3>Persona</h3><p>New user, analyst, model developer, researcher</p></div>
+      </div>
+      <p class="technical"><strong>Example: Diagnostics × troubleshooting × analyst</strong></p>
+      <p>“MPAS-Analysis crashes while ncclimo builds climatologies, probably out of memory. What should I change?”</p>
+    </div>
+    <template>
+      <p>The matrix guides drafting and selection. We vary combinations instead of trying to fill every cell or simulate real-world question frequencies. Persona shapes wording and assumed knowledge; scenario shapes the evidence needed.</p>
+      <p>The example tests whether the assistant can find the relevant MPAS-Analysis execution settings from a symptom. It is <code>syn-diagnostics-mpas-ncclimo-memory-analyst</code> in <a href="../../corpus/questions.json"><code>corpus/questions.json</code></a>. Its expected source is <code>MPAS-Analysis.docs.users_guide.config.execute.rst</code>.</p>
+      <p>Adapted from <a href="https://hamel.dev/blog/posts/field-guide/#a-framework-for-generating-realistic-test-data">Hamel Husain’s framework for realistic test data</a>.</p>
+    </template>
+  </section>
+
+  <section class="slide" aria-labelledby="title-5">
+    <div class="content">
+      <p class="eyebrow">Synthetic questions · 4 / 4</p>
+      <h2 id="title-5">How I built the synthetic questions</h2>
+      <p class="technical"><strong>Question sources:</strong> 539 documents in a pinned corpus, scoped by <a href="../../corpus/sources.json"><code>corpus/sources.json</code></a>. The model read source text directly—not app search results or the web—so the baseline can expose retrieval misses.</p>
+      <ol class="flow">
+        <li><strong>Draft</strong><span>Vary topic, scenario, and persona.</span></li><li class="arrow" aria-hidden="true">→</li>
+        <li><strong>Verify</strong><span>Read evidence; challenge refusals.</span></li><li class="arrow" aria-hidden="true">→</li>
+        <li><strong>Refine</strong><span>Deduplicate and fill coverage gaps.</span></li><li class="arrow" aria-hidden="true">→</li>
+        <li><strong>Review 16 flags</strong><span>Human resolves uncertain labels and sources.</span></li>
+      </ol>
+      <p class="technical"><strong>Near miss:</strong> The corpus supports a citation for v3.LR, but not v3.RRM. This tests whether related evidence gets mistaken for sufficient evidence.</p>
+    </div>
+    <template>
+      <p>The model used a pinned corpus of 539 documents, not the web or the app’s retrieval. It checked source passages, removed near-duplicates, looked for alternative valid sources, and filled document coverage gaps. A human resolved 16 flagged cases in the initial pass.</p>
+      <p>Fixing the corpus snapshot and question set makes runs comparable.</p>
+      <p><a href="1-synthetic-questions.md#process">Generation process</a> · <a href="synthetic-question-process.svg">Full generation diagram</a></p>
+    </template>
+  </section>
+
+  <section class="slide" aria-labelledby="title-6">
+    <div class="content">
+      <p class="eyebrow">Review and limitations · 1 / 2</p>
+      <h2 id="title-6">How agent-assisted human review worked</h2>
+      <svg class="workflow" viewBox="0 0 1056 190" role="img" aria-labelledby="workflow-title workflow-description" font-family="system-ui, sans-serif">
+        <title id="workflow-title">Agent-to-human review handoff</title>
+        <desc id="workflow-description">The agent checks each batch and logs evidence. A human verifies the findings, signs off if verified, or leaves them pending.</desc>
+        <defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#52667c"/></marker></defs>
+        <g stroke="#52667c" stroke-width="2" fill="none" marker-end="url(#arrow)">
+          <path d="M242 88H310"/><path d="M549 88H617"/><path d="M828 88H857V47H888"/><path d="M828 88H857V129H888"/>
+        </g>
+        <g fill="white" stroke="#ced9e4">
+          <rect x="1" y="53" width="241" height="70" rx="10"/><rect x="312" y="53" width="237" height="70" rx="10"/>
+          <rect x="890" y="104" width="165" height="50" rx="10"/>
+        </g>
+        <g fill="#e7f5ef" stroke="#16665c">
+          <rect x="619" y="53" width="209" height="70" rx="10"/><rect x="890" y="22" width="165" height="50" rx="10"/>
+        </g>
+        <g fill="#14283e" text-anchor="middle" font-size="23" font-weight="650">
+          <text x="121" y="96">Agent checks batch</text><text x="430" y="96">Logs evidence</text><text x="724" y="96">Human verifies?</text>
+          <text x="972" y="55">Sign off</text><text x="972" y="137" font-size="21">Leave pending</text>
+        </g>
+        <g fill="#40556c" text-anchor="end" font-size="17">
+          <text x="845" y="48">Yes</text><text x="845" y="147">Not yet</text>
+        </g>
+      </svg>
+      <p class="technical"><strong>What gets checked:</strong> Do required sources support a full answer? For refusals, can the agent find enough evidence to overturn the label?</p>
+      <p class="technical"><strong>Scoring inputs:</strong> <code>expected_documents</code>, <code>optional_documents</code>, and <code>should_refuse</code> in <code>corpus/questions.json</code>.</p>
+      <p class="takeaway"><strong>100 of 100</strong> signed off against the pinned corpus.</p>
+    </div>
+    <template>
+      <p>For answerable questions, the agent checks that required sources support a full answer. For refusals, it looks for evidence that would overturn the label. The human checks proposed changes and uncertain cases, then spot-checks clear findings.</p>
+      <p>Expected documents count toward required-source recall. Optional documents are valid citations but aren’t required for recall. The refusal flag describes what the pinned corpus supports. Rerun coverage after approved scoring fields change.</p>
+      <p>Sign-off verifies evidence and refusal labels, not realism or expert reference answers.</p>
+      <p><a href="2-agent-assisted-human-review.md">Review workflow and sign-off log</a></p>
+    </template>
+  </section>
+
+  <section class="slide" aria-labelledby="title-7">
+    <div class="content">
+      <p class="eyebrow">Review and limitations · 2 / 2</p>
+      <h2 id="title-7">What the baseline can’t tell us</h2>
+      <table>
+        <thead><tr><th scope="col">Limitation</th><th scope="col">Mitigation</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Coverage isn’t realism</th><td>Add real and expert-authored questions.</td></tr>
+          <tr><th scope="row">Initial checks weren’t independent</th><td>Follow-up: humans signed off on all 100.</td></tr>
+          <tr><th scope="row">Search can miss evidence</th><td>Try alternate terms and inspect the sources.</td></tr>
+          <tr><th scope="row">Evidence can go stale</th><td>Refresh the corpus and recheck affected cases.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <template>
+      <p>Corpus coverage doesn’t tell us how often people ask these questions. Experts should start with questions they’ve fielded and write answers before checking the corpus.</p>
+      <p>The model drafted and initially labeled the questions. The follow-up human sign-off addressed evidence and refusal labels; expert review of realism and reference answers is separate.</p>
+      <p>For refusals, use synonyms, acronyms, and version names. In error analysis, distinguish a corpus gap, a missing expected source, and a retrieval miss. Use <a href="https://github.com/E3SM-Project/e3sm-ai-platform/issues/31">versioned corpus releases</a> to refresh paths, facility settings, and package details.</p>
+      <p><a href="1-synthetic-questions.md#trade-offs-and-limitations">Trade-offs and limitations</a></p>
+    </template>
+  </section>
+
+  <section class="slide pilot" aria-labelledby="title-8">
+    <div class="content">
+      <p class="eyebrow">Pilot and next steps · 1 / 2</p>
+      <h2 id="title-8">Domain expert pilot: 15 real user questions</h2>
+      <p class="technical"><strong>Ask:</strong> Three questions each expert has actually fielded, with short answers and any version or machine caveats.</p>
+      <table>
+        <thead><tr><th scope="col">Outreach contact</th><th scope="col">Tool or workflow</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Jim Foucar</th><td>CIME · Case setup, restarts, failed jobs</td></tr>
+          <tr><th scope="row">Ryan Forsyth</th><td>zppy · Diagnostics and post-processing</td></tr>
+          <tr><th scope="row">Xylar Asay-Davis</th><td>MPAS-Analysis and E3SM-Unified</td></tr>
+          <tr><th scope="row">Luca Bertagna</th><td>EAMxx · Atmosphere configuration and troubleshooting</td></tr>
+          <tr><th scope="row">Gautam Bisht</th><td>ELM and MOSART · Land and river workflows</td></tr>
+        </tbody>
+      </table>
+      <p class="technical"><strong>Why:</strong> Start with what users ask, then check what the pinned corpus supports.</p>
+    </div>
+    <template>
+      <p>The <a href="https://github.com/E3SM-Project/e3sm-ai-platform/issues/38#issuecomment-7328580720">outreach table (#38)</a> lists pilot contacts, not confirmed replies. Optionally ask each expert to introduce a regular user who doesn’t maintain the tool. The user can review 2–3 drafts for realism and suggest a replacement; the expert still validates the technical answer.</p>
+    </template>
+  </section>
+
+  <section class="slide" aria-labelledby="title-9">
+    <div class="content">
+      <p class="eyebrow">Pilot and next steps · 2 / 2</p>
+      <h2 id="title-9">Scorer first, expert pilot in parallel</h2>
+      <p class="technical"><code>make corpus-coverage</code> matches expected document IDs against search results and response citations; #42 expands it into a reproducible scorer.</p>
+      <div class="workstreams">
+        <section><h3>Build the scorer <a href="https://github.com/E3SM-Project/e3sm-ai-platform/issues/42">(#42)</a></h3><p>Score the 100 synthetic questions and record the lexical baseline.</p></section>
+        <section><h3>Pilot 10–15 expert questions <a href="https://github.com/E3SM-Project/e3sm-ai-platform/issues/38">(#38)</a></h3><p>Write reference answers before checking the corpus.</p></section>
+      </div>
+      <p class="takeaway"><strong>Then:</strong> Compare retrieval modes on a frozen held-out set.</p>
+      <p class="takeaway"><strong>Sync ask:</strong> Which workflows are missing from the pilot, and who could give user feedback?</p>
+    </div>
+    <template>
+      <p>The deterministic scorer doesn’t need expert reference answers. Use the existing evidence and refusal labels to score retrieval, citations, refusals, and latency. See the <a href="3-scoring.md">scoring guide</a>.</p>
+      <p>The current coverage check runs the 80 answerable questions against the pinned corpus without an LLM. It found 65 of 109 expected documents in the top eight search results and 51 of 80 questions had an expected citation. If a question needs two documents and the app finds and cites one, that’s one of two documents found and one question with an expected citation. Neither metric scores answer quality.</p>
+      <p>For the expert pilot, record full, partial, or no corpus support separately from the reference answer. Reuse synthetic evidence checks where helpful; keep a synthetic question only if experts approve it and its answer or rubric.</p>
+      <p>Keep development questions and close variants out of the held-out set, and keep near-miss pairs together. Reserve fresh expert-authored questions and any untouched, expert-approved synthetic questions for final testing. Check judge agreement with independent expert ratings before comparing retrieval modes with the same model without retrieval.</p>
+    </template>
+  </section>
+</main>
+<nav hidden aria-label="Slide navigation">
+  <button type="button" id="prev">‹ Previous</button>
+  <span id="counter" aria-live="polite"></span>
+  <button type="button" id="next">Next ›</button>
+  <button type="button" id="notes" aria-controls="speaker-notes" aria-expanded="false">Speaker notes</button>
+</nav>
+<aside id="speaker-notes" hidden aria-label="Speaker notes"></aside>
+<script>
+  const slides = [...document.querySelectorAll('.slide')];
+  const previous = document.querySelector('#prev');
+  const next = document.querySelector('#next');
+  const counter = document.querySelector('#counter');
+  const notesButton = document.querySelector('#notes');
+  const notes = document.querySelector('#speaker-notes');
+  let index = 0;
+
+  function showSlide(position) {
+    index = Math.max(0, Math.min(position, slides.length - 1));
+    slides.forEach((slide, i) => { slide.hidden = i !== index; });
+    previous.disabled = index === 0;
+    next.disabled = index === slides.length - 1;
+    counter.textContent = `${index + 1} / ${slides.length}`;
+    notes.replaceChildren(slides[index].querySelector('template').content.cloneNode(true));
+  }
+
+  previous.addEventListener('click', () => showSlide(index - 1));
+  next.addEventListener('click', () => showSlide(index + 1));
+  notesButton.addEventListener('click', () => {
+    notes.hidden = !notes.hidden;
+    notesButton.setAttribute('aria-expanded', String(!notes.hidden));
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const positions = { ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: slides.length - 1 };
+    if (!Object.hasOwn(positions, event.key)) return;
+    event.preventDefault();
+    showSlide(positions[event.key]);
+  });
+  showSlide(0);
+  document.querySelector('nav').hidden = false;
+</script>
+</body>
+</html>
