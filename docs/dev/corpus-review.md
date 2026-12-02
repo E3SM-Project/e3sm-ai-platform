@@ -70,7 +70,8 @@ download. Check presentation:
 - [ ] Open three captured documents of different types (Markdown, RST, and a
       script or configuration file). The header link opens the same file at the
       same revision on GitHub, and the text matches.
-- [ ] `nco-manual.md` contains the license notice and the `ncclimo` section only.
+- [ ] `nco-manual.md` contains only the license notice and the `ncclimo` and
+      `ncremap` sections.
 - [ ] `e3sm-eam-namelist-definitions.md` contains the attribute header and the
       history-output entries only.
 
@@ -83,9 +84,11 @@ changes are merged, rebuild and review again.
 
 1. In `corpus/local/corpus/captured/review.json`, change `"approved": false`
    to `"approved": true`. Change nothing else.
-2. Confirm approval and package the release:
+2. Check that the build matches the current scope, confirm approval, and package
+   that same build:
 
    ```bash
+   make corpus-validate
    uv run --package e3sm-ai-platform-backend python backend/scripts/corpus.py validate corpus/local/corpus/captured --require-approved
    make corpus-package VERSION=0.1.0
    ```

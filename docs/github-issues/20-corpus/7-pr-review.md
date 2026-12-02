@@ -1,8 +1,8 @@
 # Issue #20: Corpus review request
 
-Review of the expanded corpus build from #34 in three parts: automated agent
-checks (done), author confirmation, and colleague judgment and approval. The
-agent never approves.
+Review of the expanded corpus build from #34: agent pre-review, author checks,
+and an independent final agent pass. The author waived the colleague review;
+the final pass is not release approval.
 
 - **Build reviewed:** current scope on `feature/20-corpus`; the snapshot is
   unchanged since `ee1ea40`. 565 files acquired, 539 documents captured, 26
@@ -69,98 +69,60 @@ in #31.
 ## 2. Author review (before handoff)
 
 - [x] Add notes for the two TLS documents above.
-- [ ] Open three documents (Markdown, RST, and a script or configuration) next
-  to their header link on GitHub: the text matches.
-- [ ] Optional: an agent pass recording whether each question's captured
-  documents contain its key facts. Skip unless the colleague wants it.
-- [ ] Fill in the review record below: snapshot, coverage, gaps.
+- [x] Compared three captured documents with the pinned files in their GitHub
+  headers. All matched after capture's whitespace normalization and removal of
+  the wrapper: [E3SM-Unified introduction (Markdown)][spot-md],
+  [zstash best practices (RST)][spot-rst], and [E3SM run template (shell)][spot-sh].
+- [x] Fill in the review record below: snapshot, coverage, gaps.
+
+The expanded 100-question synthetic evaluation set is reviewed separately in
+[PR #41](https://github.com/E3SM-Project/e3sm-ai-platform/pull/41).
 
 ## 3. Colleague review (about 45 minutes)
 
-Judgment and approval. Do not approve if anything is unclear; request changes.
+Waived by the author. See the separate final agent pass below.
 
-### Rebuild and check (about 15 minutes, mostly waiting)
+## 4. Final agent pass (2026-12-02)
 
-```bash
-gh pr checkout 34                       # or: git fetch origin && git checkout feature/20-corpus
-uv sync --all-packages
-export GITHUB_TOKEN=$(gh auth token)    # optional; avoids GitHub API rate limits
-make corpus-curate                      # 565 pinned files, about 12 minutes
-make corpus-validate                    # must finish without errors
-make corpus-coverage                    # per-question table, about 1 minute
-python3 -c "import json; print(json.load(open('corpus/local/corpus/captured/review.json'))['snapshot_sha256'])"
-```
+- **Rebuild:** Matched all 565 cached raw files against live GitHub blob hashes
+  at the pinned revisions, then rebuilt in a separate directory using those
+  files and the upstream tree listings. The author snapshot matched, and
+  `make corpus-validate` passed against the current scope.
+- **Scope and coverage:** Reproduced 539 captures and 26 raw-only license files.
+  All 81 expected question–document pairs point to captured files. Coverage
+  matched the review record. The PR description should say **21 source entries
+  across 20 repositories**: e3sm_diags is pinned at two versions.
+- **Caveats and licenses:** The runtime export retained all three TLS warnings.
+  The NCO excerpt retained the copyright and GFDL notice, `ncclimo`, and
+  `ncremap`. E3SM Data Docs reuse is limited to E3SM.
+- **Runtime and CI:** Exported and loaded all 539 entries via `CORPUS_PATH`;
+  a lexical smoke query returned citations. Backend, evaluation (CI-default
+  lexical mode), frontend, and pre-commit checks passed. The semantic-mode
+  `user-guide-compset` miss also reproduced on the PR base.
+- **Packaging:** The unapproved build was correctly rejected. Packaging checks
+  integrity and approval, but not whether the build matches the current
+  `sources.json`. Run `make corpus-validate` against the same build before
+  packaging; make scope validation automatic as a follow-up.
 
-- [ ] Your `snapshot_sha256` equals the author's (above). The hash is a
-  fingerprint of the whole corpus: change one character in any document and it
-  changes. A match means your build is identical to the author's; a mismatch
-  means the build is not reproducible: stop and report it.
-
-### Sources and selection (about 20 minutes)
-
-```bash
-# Documents per source
-python3 -c "import json, collections; c = collections.Counter(d['source_id'] for d in json.load(open('corpus/local/corpus/acquisition.json'))['documents'] if d['captured']); [print(f'{s:24} {n:4}') for s, n in c.most_common()]"
-
-# Files selected for one source (replace cime)
-python3 -c "import json, sys; [print(d['path']) for d in json.load(open('corpus/local/corpus/acquisition.json'))['documents'] if d['source_id'] == sys.argv[1]]" cime
-```
-
-- [ ] Each source is the authoritative project at a sensible version, and its
-  `include`/`exclude` patterns in `corpus/sources.json` select the right files.
-- [ ] Expected documents in `corpus/questions.json` are relevant; missing
-  evidence is listed in the review record.
-- [ ] The contents table in `corpus/README.md` and "Corpus contents" in the PR
-  description match `corpus/sources.json` and the output above: sources,
-  folders, specific files, and the PR's document counts.
-
-### Caveats (about 5 minutes)
-
-```bash
-# Documents that already have notes
-python3 -c "import json; [print(f\"{d['id']}: {d['notes']}\") for s in json.load(open('corpus/sources.json'))['sources'] for d in s['documents'] if d.get('notes')]"
-```
-
-- [ ] Existing notes are accurate.
-
-### Licenses (about 3 minutes)
-
-- [ ] The NCO excerpt keeps its copyright and GFDL notice:
-  `head -20 corpus/local/corpus/captured/content/nco-manual.md`.
-- [ ] E3SM Data Docs reuse is recorded as limited to E3SM (`redistribution`
-  for `e3sm_data_docs` in `corpus/sources.json`).
-
-Publishing NCO or Data Docs content outside the project is not part of this review.
-
-### Decide
-
-1. Fill in the colleague fields of the [review record](#review-record) below and
-   commit it to `feature/20-corpus`; GitHub's web editor works.
-2. Submit a GitHub review on #34:
-   - **Request changes:** list them in the review; changes go into #34, and the
-     build is reviewed again.
-   - **Approve:** the GitHub approval is the decision of record.
-
-Optional, after approving: package the build locally and add its SHA-256 to the
-record.
-
-```bash
-python3 -c "import json, pathlib; p = pathlib.Path('corpus/local/corpus/captured/review.json'); d = json.loads(p.read_text()); d['approved'] = True; p.write_text(json.dumps(d, indent=2, sort_keys=True) + '\n')"
-uv run --package e3sm-ai-platform-backend python backend/scripts/corpus.py validate corpus/local/corpus/captured --require-approved
-make corpus-package VERSION=0.1.0
-cat corpus/local/release/e3sm-corpus-0.1.0.tar.gz.sha256
-```
-
-This creates a local archive only. Nothing is published.
+The independent pass found no blocker to merging the local curation workflow.
+Release approval is separate. Do not distribute the archive externally until
+E3SM Data Docs reuse permission and the NCO GFDL obligations are resolved for
+that distribution. The archive includes the full raw NCO manual.
 
 ## Review record
 
 | Field | Value |
 | --- | --- |
 | Agent pre-review | Section 1, 2026-11-10 |
-| Author / date | |
-| Colleague (approver) / date | |
-| `snapshot_sha256` (author / colleague) | `fa6a9a2d…` / |
-| Coverage totals | 17 / 81 retrieved; 10 / 18 cite an expected document |
+| Author / date | @tomvothecoder (PR author); agent-assisted checks completed 2026-12-02 |
+| Colleague review | Waived by the author |
+| Final agent pass / date | Section 4, 2026-12-02 |
+| Release approval | Not granted |
+| `snapshot_sha256` (author / final pass) | Both: `fa6a9a2d514aeda9f60306ba46024354eb2d69a23b9006cd8a299b53f7d9d626` |
+| Coverage totals | 17 of 81 expected question–document pairs retrieved in the top 8; 10 of 18 draft questions cite an expected document. These are retrieval diagnostics, not answer-quality scores. |
 | Archive SHA-256 (optional) | |
-| Gaps or requested changes | |
+| Gaps or requested changes | Five draft questions retrieved no expected document (see section 1); all 18 have partial evidence (see the [source mapping](3-source-mapping.md)). Nine includes remain unresolved. Hosted HPC docs and campaign scripts are out of scope, and the Chrysalis and Perlmutter settings have not been tested on those machines. |
+
+[spot-md]: https://github.com/E3SM-Project/e3sm-unified/blob/a07ba82ffb3860680161ead07ba7a06015b58716/docs/introduction.md
+[spot-rst]: https://github.com/E3SM-Project/zstash/blob/f599015c0040a27e835adb1fd0ce8a8936360e23/docs/source/best_practices.rst
+[spot-sh]: https://github.com/E3SM-Project/E3SM/blob/4d2e509b20d3189dcfd76631257b1240ae72bbea/run_e3sm.template.sh

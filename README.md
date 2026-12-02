@@ -1,6 +1,6 @@
 # E3SM AI Platform
 
-E3SM AI Platform is the provider-independent backend prototype for **E3SM Assist**, a chat application that answers E3SM questions using a curated documentation corpus.
+E3SM AI Platform is a shared, provider-independent AI backend for E3SM knowledge retrieval, LLM access, and agentic workflows in scientific applications. Its current prototype powers **E3SM Assist**, a chat application that answers E3SM questions using curated documentation.
 
 Answers include citations and source provenance. When the available evidence is insufficient, the application explicitly says so.
 
@@ -64,7 +64,7 @@ See [Developer setup](docs/dev/setup.md) for optional retrieval modes and LLM pr
 
 ### Knowledge and retrieval
 
-- **Curated corpus:** 31 entries covering the E3SM User Guide, Running E3SM, EAM, EAMxx, ELM, Diagnostics, and E3SM-Unified.
+- **Curated corpus:** A bundled default covers the E3SM User Guide, Running E3SM, EAM, EAMxx, ELM, Diagnostics, and E3SM-Unified. An expanded curated build can be loaded via `CORPUS_PATH`.
 - **Retrieval modes:** Deterministic lexical retrieval by default, with optional semantic and hybrid modes using LlamaIndex and Hugging Face embeddings.
 - **Evidence checks:** Relevance filtering, source provenance, and citations.
 
@@ -146,7 +146,7 @@ The optional tracing stack uses Docker Compose. See [Observability](docs/dev/obs
 
 ## Limitations
 
-- The corpus is small and may not reflect current E3SM documentation. Answer quality depends on coverage, chunking, and retrieval configuration.
+- The [curated corpus](docs/dev/corpus-curation.md) covers selected E3SM components and tools at pinned revisions, not all tools or the latest upstream documentation. Answer quality depends on coverage, chunking, and retrieval configuration.
 - Web and operational connectors are extension points without bundled live production implementations.
 - Authentication, access control, and persistent conversation history are not implemented.
 - The optional OpenAI-compatible provider requires a backend-only API key and base URL; optional Argo requires an ANL username and the ANL network. Never place secrets in the frontend or commit them. See [Developer setup](docs/dev/setup.md).
