@@ -47,11 +47,13 @@ from e3sm_ai_platform.knowledge.curation import (
     AcquisitionSource,
     ApprovedSource,
     CurationValidationError,
+    ReviewArtifact,
     ScopeDocument,
     Snapshot,
     SourceManifest,
     SourceScope,
     _normalize_markdown,
+    _validate_corpus,
     capture,
     pattern_document_id,
     validate_corpus,
@@ -203,12 +205,38 @@ def curate(
     return snapshot
 
 
-def verify_build(root: Path | str, scope_path: Path | str | None = None) -> list[str]:
+def validate_approved_capture(root: Path | str) -> list[str]:
+    """Return approval failures for a standalone or acquired capture.
+
+    Parameters
+    ----------
+    root : Path or str
+        A standalone capture directory or a build's ``captured/`` directory.
+
+    Returns
+    -------
+    list of str
+        Capture and acquisition approval failures, if any.
+    """
+    captured = Path(root).resolve()
+    failures, review = _validate_corpus(captured, require_approved=True)
+    if review is not None and (
+        review.acquisition_sha256 is not None
+        or (captured.name == "captured" and (captured.parent / "acquisition.json").exists())
+    ):
+        _check_acquisition_review(captured.parent, review, failures)
+
+    return failures
+
+
+def verify_build(
+    root: Path | str, scope_path: Path | str | None = None, *, require_approved: bool = False
+) -> list[str]:
     """Return integrity and fidelity failures for a corpus build, offline.
 
-    Checks raw byte lengths and hashes against ``acquisition.json``, that each
-    captured document contains its normalized raw text unchanged, and the
-    capture artifacts with :func:`~e3sm_ai_platform.knowledge.curation.validate_corpus`.
+    Checks the capture artifacts and their acquisition fingerprint, raw byte
+    lengths and hashes, and that each captured document contains its normalized
+    raw text unchanged.
 
     Parameters
     ----------
@@ -217,6 +245,8 @@ def verify_build(root: Path | str, scope_path: Path | str | None = None) -> list
     scope_path : Path or str, optional
         Current source scope. When given, the build must have been curated from
         this exact scope file; otherwise it is reported as out of date.
+    require_approved : bool, optional
+        Also require an approved review.
 
     Returns
     -------
@@ -224,18 +254,10 @@ def verify_build(root: Path | str, scope_path: Path | str | None = None) -> list
         Failure messages; empty when the build is intact.
     """
     root = Path(root)
-    try:
-        record = AcquisitionRecord.model_validate_json((root / "acquisition.json").read_bytes())
-    except (OSError, ValueError) as error:
-        return [f"invalid acquisition record: {error}"]
-
-    failures = validate_corpus(root / "captured")
-    try:
-        review = json.loads((root / "captured" / "review.json").read_bytes())
-    except (OSError, ValueError):
-        review = {}
-    if review.get("acquisition_sha256") != _acquisition_sha256(record):
-        failures.append("acquisition record does not match its review")
+    failures, review = _validate_corpus(root / "captured", require_approved=require_approved)
+    record = _check_acquisition_review(root, review, failures)
+    if record is None:
+        return failures
     if scope_path is not None and _sha256(Path(scope_path).read_bytes()) != record.scope_sha256:
         failures.append(f"build is out of date with {scope_path}; rerun curate")
     for document in record.documents:
@@ -373,9 +395,9 @@ def package(root: Path | str, output_dir: Path | str, version: str) -> Path:
         r"[A-Za-z0-9][A-Za-z0-9_.-]*", version
     ):
         raise CurationValidationError(f"unsafe package version: {version!r}")
-    failures = verify_build(root) + validate_corpus(root / "captured", require_approved=True)
+    failures = verify_build(root, require_approved=True)
     if failures:
-        raise CurationValidationError("; ".join(dict.fromkeys(failures)))
+        raise CurationValidationError("; ".join(failures))
 
     record = AcquisitionRecord.model_validate_json((root / "acquisition.json").read_bytes())
     notices = _nco_release_files(record)
@@ -400,6 +422,27 @@ def package(root: Path | str, output_dir: Path | str, version: str) -> Path:
     )
 
     return archive
+
+
+def _check_acquisition_review(
+    root: Path, review: ReviewArtifact | None, failures: list[str]
+) -> AcquisitionRecord | None:
+    """Load the acquisition record and report a missing or mismatched approval binding."""
+    try:
+        record = AcquisitionRecord.model_validate_json((root / "acquisition.json").read_bytes())
+    except (OSError, ValueError) as error:
+        failures.append(f"invalid acquisition record: {error}")
+        return None
+
+    if review is not None:
+        if review.acquisition_sha256 is None:
+            failures.append(
+                "review has no acquisition fingerprint; rerun make corpus-curate and review again"
+            )
+        elif review.acquisition_sha256 != _acquisition_sha256(record):
+            failures.append("acquisition record does not match its review")
+
+    return record
 
 
 def _acquisition_sha256(record: AcquisitionRecord) -> str:

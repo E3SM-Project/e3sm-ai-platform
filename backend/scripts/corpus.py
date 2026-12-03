@@ -21,6 +21,7 @@ from e3sm_ai_platform.knowledge.corpus_build import (
     curate,
     export_runtime_corpus,
     package,
+    validate_approved_capture,
     verify_build,
 )
 from e3sm_ai_platform.knowledge.curation import (
@@ -125,7 +126,11 @@ def main() -> int:
             if failures:
                 parser.error("; ".join(failures))
         else:
-            failures = validate_corpus(args.root, require_approved=args.require_approved)
+            failures = (
+                validate_approved_capture(args.root)
+                if args.require_approved
+                else validate_corpus(args.root)
+            )
             if failures:
                 parser.error("; ".join(failures))
     except CurationValidationError as error:

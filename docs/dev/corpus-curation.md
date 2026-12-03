@@ -96,13 +96,18 @@ curation.
 - every raw file matches the byte length and SHA-256 in `acquisition.json`;
 - every captured document contains its raw text, or each selected line range,
   unchanged;
-- the capture artifacts and the hash-bound `review.json` are consistent;
-- `acquisition.json` matches the `acquisition_sha256` in `review.json`, so
-  editing its notes or labels after the build is reported. The hash leaves out
-  `acquired_at`, which differs on every download.
+- `review.json` matches the snapshot, catalog, and captured content hashes;
+- `acquisition.json` matches the `acquisition_sha256` in `review.json`.
 
-It does not check scientific accuracy or retrieval quality, and passing never
-approves a build. `validate --require-approved` fails until a reviewer approves.
+Approval covers those captured artifacts and acquisition metadata, including
+release labels and curator notes. The acquisition hash ignores JSON formatting
+and `acquired_at`, which differs on every download. Approved validation, export,
+and packaging reject changes to metadata covered by the hash. For standalone
+captures, approval covers only the captured artifacts.
+
+Validation does not check scientific accuracy or retrieval quality. Passing
+`make corpus-validate` never approves a build. If an older build has no
+acquisition fingerprint, rerun `make corpus-curate` and review the new build.
 
 ## Question coverage
 
