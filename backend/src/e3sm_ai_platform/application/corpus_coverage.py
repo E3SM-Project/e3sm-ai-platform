@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import logging
 from collections.abc import Sequence
 from math import ceil
 from pathlib import Path
@@ -25,6 +26,8 @@ SEARCH_K = MIN_SEARCH_K
 ANSWER_TOP_K = 4
 RETRIEVAL_CUTOFFS = (4, SEARCH_K)
 BENCHMARK_MODES = ("lexical", "semantic", "hybrid")
+_PROGRESS_INTERVAL = 10
+_logger = logging.getLogger(__name__)
 
 
 class CoverageQuestion(BaseModel):
@@ -208,6 +211,7 @@ def measure_coverage(
     """
     if not retrieval_modes or any(mode not in BENCHMARK_MODES for mode in retrieval_modes):
         raise CurationValidationError("select at least one valid retrieval mode")
+    _logger.info("Validating the question set and corpus build...")
     questions, questions_sha256 = _read_questions(questions_path)
     root = Path(build_root)
     entries = runtime_entries(root)
@@ -223,10 +227,17 @@ def measure_coverage(
         raise CurationValidationError(f"question documents not in build: {', '.join(missing)}")
 
     runs = []
-    for mode in retrieval_modes:
+    question_count = len(questions.questions)
+    for index, mode in enumerate(retrieval_modes, start=1):
+        _logger.info("Run %d/%d (%s): building the index...", index, len(retrieval_modes), mode)
         settings = Settings(retrieval_mode=mode, embedding_model=embedding_model)
         service = AssistService(generator=generate_response, settings=settings, entries=entries)
-        results = [_measure(service, question) for question in questions.questions]
+        _logger.info("%s: scoring %d questions...", mode, question_count)
+        results = []
+        for completed, question in enumerate(questions.questions, start=1):
+            results.append(_measure(service, question))
+            if completed % _PROGRESS_INTERVAL == 0 or completed == question_count:
+                _logger.info("%s: %d/%d questions scored", mode, completed, question_count)
         runs.append(_summarize(settings, results))
 
     return CoverageReport(

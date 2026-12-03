@@ -312,6 +312,33 @@ def test_benchmark_report_keeps_three_modes_under_the_same_input_hashes(tmp_path
     assert corpus_coverage.CoverageReport.model_validate_json(report.model_dump_json()) == report
 
 
+def test_benchmark_progress_reports_indexing_and_question_counts(tmp_path, caplog):
+    """Long runs log the current mode, indexing stage, and question progress."""
+    root = _build(tmp_path)
+    questions = _questions(
+        tmp_path,
+        [
+            {
+                "id": f"q-{i}",
+                "question": "When should I run case.submit?",
+                "expected_documents": ["submit"],
+            }
+            for i in range(11)
+        ],
+    )
+
+    with caplog.at_level("INFO", logger=corpus_coverage.__name__):
+        measure_coverage(root, questions)
+
+    assert caplog.messages == [
+        "Validating the question set and corpus build...",
+        "Run 1/1 (lexical): building the index...",
+        "lexical: scoring 11 questions...",
+        "lexical: 10/11 questions scored",
+        "lexical: 11/11 questions scored",
+    ]
+
+
 def test_checked_in_questions_use_every_explicit_document():
     """Both question types are present and every explicit content source is mapped."""
     questions = load_questions(REPOSITORY / "corpus" / "questions.json").questions

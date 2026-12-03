@@ -13,7 +13,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
 import subprocess
+import sys
 from pathlib import Path
 
 from e3sm_ai_platform.application.corpus_coverage import (
@@ -122,6 +124,8 @@ def main() -> int:
             count = export_runtime_corpus(args.root, args.output)
             print(f"exported {count} entries; set CORPUS_PATH={args.output.resolve()}")
         elif args.command == "coverage":
+            logging.basicConfig(format="%(message)s")
+            logging.getLogger(measure_coverage.__module__).setLevel(logging.INFO)
             modes = BENCHMARK_MODES if args.retrieval_mode == "all" else (args.retrieval_mode,)
             revision, dirty = _code_revision()
             report = measure_coverage(
@@ -194,6 +198,7 @@ def _print_coverage(report: CoverageReport, output: Path | None) -> None:
     if output is not None:
         output.parent.mkdir(parents=True, exist_ok=True)
         output.write_text(report.model_dump_json(indent=2) + "\n", encoding="utf-8")
+        print(f"Wrote benchmark report to {output}", file=sys.stderr)
 
 
 def _score(value: float | None) -> str:

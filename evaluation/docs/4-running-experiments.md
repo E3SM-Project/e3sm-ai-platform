@@ -12,7 +12,7 @@ defines the metrics.
 | Does retrieval improve the answer? | Compare the best retrieval mode with a model-only run that receives no retrieved excerpts. | Use the same expert questions, LLM, and comparable answer instructions. The model-only run bypasses the production evidence gate; it is not a run forced to refuse. |
 | Which LLM gives better answers? | Change the answer model. | Use the same expert questions, prompt, and retrieved excerpts. |
 
-Run the [#42] retrieval comparison from the repository root against a verified
+Run the [#42] retrieval comparison from the root of a Git checkout against a verified
 corpus build:
 
 ```bash
@@ -22,8 +22,12 @@ make corpus-coverage CORPUS_BUILD=<build> COVERAGE_MODE=all \
 
 `COVERAGE_MODE` defaults to `lexical`; use `semantic` or `hybrid` for an
 individual run. Dense modes may download an embedding model. Set
-`COVERAGE_EMBEDDING_MODEL` to use a pinned local model directory instead.
-Choose a different output path for reruns; the command replaces that file.
+`COVERAGE_EMBEDDING_MODEL` to use a local model directory instead. Record the
+exact model revision for comparisons you intend to reproduce.
+
+The command reports indexing and question progress on stderr. It writes the
+JSON report only after all selected runs finish; an error stops the benchmark.
+Choose a different output path for reruns; a successful run replaces that file.
 
 Use the held-out expert benchmark in [#38] for model and model-only comparisons.
 Mark retrieval, citation, and cited-groundedness scores as not applicable for
@@ -37,9 +41,8 @@ model-only runs, not zero.
   retrieval mode, search and answer limits, reranker, model, and aggregate
   scores. A rerun gets a new ID even if the settings are unchanged. For judged
   runs, also record the judge model and rubric version.
-- Save results by question ID: response or refusal, scores, and errors. Where
-  applicable, include retrieved excerpts in rank order and the citations the
-  response returned.
+- Save results by question ID: response or refusal, scores, ranked excerpts,
+  and citations. Cutoffs in `recall_at` and `mrr_at` are JSON keys `"4"` and `"8"`.
 
 ## Review what changed
 
