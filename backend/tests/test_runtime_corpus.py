@@ -2,6 +2,8 @@
 
 import json
 
+import pytest
+
 from e3sm_ai_platform import evaluation
 from e3sm_ai_platform.application.service import AssistService
 from e3sm_ai_platform.infrastructure.settings import Settings, load_settings
@@ -50,7 +52,7 @@ def test_corpus_snapshot_id_identifies_loaded_content(tmp_path):
 
 
 def test_evaluator_ignores_corpus_path(tmp_path, monkeypatch):
-    """The evaluation adapter keeps the packaged corpus its fixtures cite."""
+    """The bundled-corpus adapter ignores the API corpus override."""
     corpus = tmp_path / "corpus.json"
     corpus.write_text(json.dumps([ENTRY]), encoding="utf-8")
     monkeypatch.setenv("CORPUS_PATH", str(corpus))
@@ -62,3 +64,31 @@ def test_evaluator_ignores_corpus_path(tmp_path, monkeypatch):
 
     assert "local-guide" not in source_ids
     assert "user-guide:compsets" in source_ids
+
+
+def test_curated_evaluator_uses_only_the_evaluation_corpus(tmp_path, monkeypatch):
+    """The release evaluator ignores local runtime, provider, and retrieval settings."""
+    corpus = tmp_path / "corpus.json"
+    corpus.write_text(json.dumps([ENTRY]), encoding="utf-8")
+    monkeypatch.setenv("EVALUATION_CORPUS_PATH", str(corpus))
+    monkeypatch.setenv("CORPUS_PATH", str(tmp_path / "wrong.json"))
+    monkeypatch.setenv("INFERENCE_BACKEND", "argo")
+    monkeypatch.setenv("ARGO_USER", "testuser")
+    monkeypatch.setenv("RETRIEVAL_MODE", "invalid")
+
+    result = evaluation.evaluate_curated("How do I submit a case using case.submit?")
+
+    assert result["route"] == "curated"
+    assert {item["source_id"] for item in result["retrieved_evidence"]} == {"local-guide"}
+    assert {item["source_id"] for item in result["citations"]} == {"local-guide"}
+
+
+def test_curated_evaluator_requires_the_evaluation_corpus(tmp_path, monkeypatch):
+    """Missing staging configuration or files must not fall back to packaged data."""
+    monkeypatch.delenv("EVALUATION_CORPUS_PATH", raising=False)
+    with pytest.raises(RuntimeError, match="EVALUATION_CORPUS_PATH"):
+        evaluation.evaluate_curated("How do I submit a case?")
+
+    monkeypatch.setenv("EVALUATION_CORPUS_PATH", str(tmp_path / "missing.json"))
+    with pytest.raises(FileNotFoundError, match="missing.json"):
+        evaluation.evaluate_curated("How do I submit a case?")

@@ -105,7 +105,18 @@ frontend-build:
 # =============================================================================
 
 evaluation-test:
-	E3SM_ASSIST_EVALUATOR=e3sm_ai_platform.evaluation:evaluate uv run --all-packages pytest evaluation
+	@set -eu; \
+	stage=$$(mktemp -d); \
+	trap 'rm -rf "$$stage"' EXIT; \
+	archive="$$stage/corpus.tar.gz"; \
+	curl --fail --silent --show-error --location --retry 2 --max-time 60 \
+	  'https://github.com/E3SM-Project/e3sm-ai-platform/releases/download/corpus-v0.1.0/e3sm-docs-corpus-0.1.0-runtime.tar.gz' \
+	  -o "$$archive"; \
+	printf '%s  %s\n' 'aab08e8a42be6375339d19673da1923fa6381ff0500329780ae7ea532268f5f5' "$$archive" | shasum -a 256 -c -; \
+	tar -xOzf "$$archive" e3sm-corpus-0.1.0-runtime/runtime-corpus.json > "$$stage/runtime-corpus.json"; \
+	EVALUATION_CORPUS_PATH="$$stage/runtime-corpus.json" \
+	  E3SM_ASSIST_EVALUATOR=e3sm_ai_platform.evaluation:evaluate_curated \
+	  uv run --all-packages pytest evaluation
 
 evaluation-lint:
 	uv run --all-packages ruff check evaluation

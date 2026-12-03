@@ -41,7 +41,7 @@ curl -X POST http://localhost:8000/query \
   -d '{"question":"How do I choose an E3SM compset?"}'
 ```
 
-After dependencies are installed, the default configuration runs and tests locally without proprietary services or external network requests. It uses the packaged corpus, lexical retrieval, and deterministic response generation.
+After dependencies are installed, the default backend and its tests run offline with the bundled corpus, lexical retrieval, and deterministic responses. The [response-contract suite](evaluation/README.md) downloads a pinned corpus release.
 
 `make backend-env` creates `backend/.env` from `backend/.env.example` when it
 does not already exist. It never overwrites an existing local configuration.

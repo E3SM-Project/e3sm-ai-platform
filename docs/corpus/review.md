@@ -86,7 +86,7 @@ changes are merged, rebuild and review again.
    to `"approved": true`. Change nothing else.
 2. Check that the build matches the current scope, confirm approval, and package
    that same build. The approval check verifies the capture and its
-   [acquisition metadata](corpus-curation.md#what-validation-guarantees):
+   [acquisition metadata](curation.md#what-validation-guarantees):
 
    ```bash
    make corpus-validate

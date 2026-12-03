@@ -4,9 +4,9 @@ Curation builds a local E3SM knowledge corpus from documentation pinned in
 [`corpus/sources.json`](../../corpus/sources.json). What the corpus contains is
 summarized in [`corpus/README.md`](../../corpus/README.md).
 
-Builds have no runtime effect unless you opt in with `CORPUS_PATH`. Only
-`make corpus-curate` uses the network; tests and CI stay offline. Selecting a
-document in the scope approves acquisition only, not correctness or publication.
+Builds have no runtime effect unless you opt in with `CORPUS_PATH`.
+`make corpus-curate` downloads source files; validation and coverage run offline.
+Selecting a document in the scope approves acquisition only, not correctness or publication.
 
 ## Workflow
 
@@ -140,6 +140,5 @@ Then set `CORPUS_PATH` to that file's absolute path in `backend/.env`. Exporting
 does not approve anything. `/health` reports the loaded corpus's `snapshot_id`,
 and query traces carry it as `rag.corpus_snapshot_id`.
 
-The evaluation adapter always uses the packaged corpus because its fixtures cite
-packaged source IDs. Replacing the packaged corpus requires review approval and
-updated fixtures.
+The [response-contract suite](../../evaluation/README.md) uses a pinned corpus
+release, independently of `CORPUS_PATH` and the bundled API default.

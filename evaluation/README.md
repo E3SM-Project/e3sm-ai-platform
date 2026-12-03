@@ -9,17 +9,21 @@ web requests. For the broader quality baseline, see:
 
 ## Run the suite
 
-From the repository root, run `make evaluation-test`, or run the equivalent
-command with the packaged backend adapter:
+From the repository root, run `make evaluation-test`. This is also the CI
+command. It uses `curl`, `shasum`, and `tar` to download and verify the pinned
+[v0.1.0 runtime archive][release] on each run. GitHub access is required.
+The [publication record][publication] lists the archive checksum and reviewed
+snapshot hash.
+The backend adapter uses the staged corpus, lexical retrieval, and deterministic
+answers, without reading `backend/.env` or falling back to the bundled corpus.
 
-```sh
-E3SM_ASSIST_EVALUATOR=e3sm_ai_platform.evaluation:evaluate \
-  uv run --all-packages pytest evaluation
-```
+To run pytest with a different adapter, set `E3SM_ASSIST_EVALUATOR` and use
+`uv run --all-packages pytest evaluation`. Without an adapter, the tests skip.
+The previous `e3sm_ai_platform.evaluation:evaluate` adapter still serves the
+bundled corpus, whose IDs no longer match these fixtures. Use `make evaluation-test`
+for the release-backed suite.
 
-`--all-packages` makes both workspace packages available. Without
-`E3SM_ASSIST_EVALUATOR`, the tests skip. For lint and type checks, run
-`make evaluation-lint` and `make evaluation-typecheck`.
+For lint and type checks, run `make evaluation-lint` and `make evaluation-typecheck`.
 
 Replace `E3SM_COMPASS_EVALUATOR` with `E3SM_ASSIST_EVALUATOR` in existing scripts.
 
@@ -33,8 +37,8 @@ Mapping[str, object]`. Return a mapping with these fields:
 {
     "answer": "...",
     "route": "curated",
-    "retrieved_evidence": [{"source_id": "user-guide:compsets", "text": "..."}],
-    "citations": [{"source_id": "user-guide:compsets", "provenance": "..."}],
+    "retrieved_evidence": [{"source_id": "E3SM.docs.user-guide.index.md", "text": "..."}],
+    "citations": [{"source_id": "E3SM.docs.user-guide.index.md", "provenance": "..."}],
     "insufficient_evidence": False,
 }
 ```
@@ -48,5 +52,10 @@ Mapping[str, object]`. Return a mapping with these fields:
   `insufficient_evidence` to `True`, return no retrieved evidence, and state in
   the answer that evidence is insufficient.
 
-The packaged adapter uses the backend query service. An HTTP adapter can call
-`POST /query` and normalize the response; keep HTTP details out of the tests.
+The built-in release adapter (`e3sm_ai_platform.evaluation:evaluate_curated`)
+uses the backend query service and requires `EVALUATION_CORPUS_PATH` to point
+at the staged JSON. An HTTP adapter can call `POST /query` and normalize the
+response; keep HTTP details out of the tests.
+
+[release]: https://github.com/E3SM-Project/e3sm-ai-platform/releases/tag/corpus-v0.1.0
+[publication]: https://github.com/E3SM-Project/e3sm-ai-platform/issues/44#issuecomment-7390447789
