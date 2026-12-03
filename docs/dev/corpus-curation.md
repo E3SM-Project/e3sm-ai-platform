@@ -96,7 +96,10 @@ curation.
 - every raw file matches the byte length and SHA-256 in `acquisition.json`;
 - every captured document contains its raw text, or each selected line range,
   unchanged;
-- the capture artifacts and the hash-bound `review.json` are consistent.
+- the capture artifacts and the hash-bound `review.json` are consistent;
+- `acquisition.json` matches the `acquisition_sha256` in `review.json`, so
+  editing its notes or labels after the build is reported. The hash leaves out
+  `acquired_at`, which differs on every download.
 
 It does not check scientific accuracy or retrieval quality, and passing never
 approves a build. `validate --require-approved` fails until a reviewer approves.

@@ -182,6 +182,7 @@ def curate(
             record.model_dump_json(indent=2) + "\n", encoding="utf-8"
         )
         snapshot = capture(partial / "capture-manifest.json", partial / "captured")
+        _bind_acquisition(partial, record)
         failures = verify_build(partial)
         if failures:
             raise CurationValidationError("; ".join(failures))
@@ -229,6 +230,12 @@ def verify_build(root: Path | str, scope_path: Path | str | None = None) -> list
         return [f"invalid acquisition record: {error}"]
 
     failures = validate_corpus(root / "captured")
+    try:
+        review = json.loads((root / "captured" / "review.json").read_bytes())
+    except (OSError, ValueError):
+        review = {}
+    if review.get("acquisition_sha256") != _acquisition_sha256(record):
+        failures.append("acquisition record does not match its review")
     if scope_path is not None and _sha256(Path(scope_path).read_bytes()) != record.scope_sha256:
         failures.append(f"build is out of date with {scope_path}; rerun curate")
     for document in record.documents:
@@ -393,6 +400,25 @@ def package(root: Path | str, output_dir: Path | str, version: str) -> Path:
     )
 
     return archive
+
+
+def _acquisition_sha256(record: AcquisitionRecord) -> str:
+    """Hash every acquisition field except the download time, which varies per build."""
+    data = record.model_dump(mode="json")
+    for document in data["documents"]:
+        del document["acquired_at"]
+
+    return _sha256(json.dumps(data, sort_keys=True, separators=(",", ":")).encode("utf-8"))
+
+
+def _bind_acquisition(root: Path, record: AcquisitionRecord) -> None:
+    """Record the acquisition hash in the review, leaving the snapshot hash unchanged."""
+    path = root / "captured" / "review.json"
+    review = json.loads(path.read_text(encoding="utf-8"))
+    review["acquisition_sha256"] = _acquisition_sha256(record)
+    path.write_text(
+        json.dumps(review, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n"
+    )
 
 
 def _runtime_json(entries: list[CorpusEntry]) -> bytes:

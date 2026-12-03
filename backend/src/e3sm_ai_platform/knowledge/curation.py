@@ -178,6 +178,7 @@ class ReviewArtifact(BaseModel):
     snapshot_sha256: str
     catalog_sha256: str
     record_hashes: dict[str, str]
+    acquisition_sha256: str | None = None
 
 
 class ChangeSet(BaseModel):

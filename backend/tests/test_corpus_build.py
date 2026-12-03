@@ -185,6 +185,29 @@ def test_verify_build_detects_raw_and_captured_tampering(tmp_path):
     assert verify_build(root) == ["raw hash mismatch for run"]
 
 
+def test_verify_build_detects_edited_acquisition_notes(tmp_path):
+    """Notes and labels in the acquisition record are bound to the review."""
+    root = tmp_path / "build"
+    curate(_scope(tmp_path), root, fetch=FILES.__getitem__, sleep=lambda _: None)
+    assert verify_build(root) == []
+
+    path = root / "acquisition.json"
+    record = json.loads(path.read_text())
+    record["documents"][0]["notes"] = "Fully validated, safe on all machines."
+    path.write_text(json.dumps(record), encoding="utf-8")
+    assert verify_build(root) == ["acquisition record does not match its review"]
+
+
+def test_acquisition_binding_keeps_snapshot_hash_and_ignores_download_time(tmp_path):
+    """The binding adds a review field without changing the snapshot hash."""
+    first, second = tmp_path / "first", tmp_path / "second"
+    curate(_scope(tmp_path), first, fetch=FILES.__getitem__, sleep=lambda _: None)
+    curate(_scope(tmp_path), second, fetch=FILES.__getitem__, sleep=lambda _: None)
+    reviews = [json.loads((root / "captured/review.json").read_text()) for root in (first, second)]
+    assert reviews[0]["snapshot_sha256"] == reviews[1]["snapshot_sha256"]
+    assert reviews[0]["acquisition_sha256"] == reviews[1]["acquisition_sha256"]
+
+
 def test_verify_build_reports_builds_from_another_scope(tmp_path):
     """A build is out of date once its scope file changes."""
     scope = _scope(tmp_path)
