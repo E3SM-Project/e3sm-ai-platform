@@ -1,12 +1,10 @@
 # Scoring guide
 
-In progress (#37). These definitions score retrieval and answer changes
-against a baseline. `make corpus-coverage` reports only top-8 retrieval and
-citation today; the other metrics and a retrieval-mode option are planned.
+These definitions score retrieval and answer changes against a baseline.
+`make corpus-coverage` reports only top-8 retrieval and citation today.
+Scorer implementation and baseline runs are tracked in [#42](https://github.com/E3SM-Project/e3sm-ai-platform/issues/42).
 
-Metric implementations come from the evaluation framework chosen in #37
-(task 2); definitions may be aligned to it. For the response contract test
-suite, see the [evaluation contract](../README.md).
+For the response-contract test suite, see the [evaluation contract](../README.md).
 
 Question sets, both in [`corpus/questions.json`](../../corpus/questions.json)
 (method in [1-synthetic-questions.md](1-synthetic-questions.md)):
