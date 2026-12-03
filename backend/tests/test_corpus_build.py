@@ -2,7 +2,11 @@
 
 import hashlib
 import json
+import shutil
+import subprocess
+import sys
 import tarfile
+from pathlib import Path
 
 import httpx
 import pytest
@@ -16,8 +20,9 @@ from e3sm_ai_platform.knowledge.corpus_build import (
     package,
     verify_build,
 )
-from e3sm_ai_platform.knowledge.curation import CurationValidationError, validate_corpus
+from e3sm_ai_platform.knowledge.curation import CurationValidationError, capture, validate_corpus
 
+CORPUS_CLI = Path(__file__).resolve().parents[1] / "scripts" / "corpus.py"
 REVISION = "0123456789abcdef0123456789abcdef01234567"
 RAW = f"https://raw.githubusercontent.com/example/docs/{REVISION}"
 FILES = {
@@ -74,6 +79,16 @@ def _approve(root):
     review = json.loads(review_path.read_text())
     review["approved"] = True
     review_path.write_text(json.dumps(review), encoding="utf-8")
+
+
+def _validate_approved(root):
+    """Run the documented approval check against a capture directory."""
+    return subprocess.run(
+        [sys.executable, str(CORPUS_CLI), "validate", str(root / "captured"), "--require-approved"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
 
 
 def test_curate_keeps_raw_bytes_and_captures_verbatim_text(tmp_path):
@@ -183,6 +198,98 @@ def test_verify_build_detects_raw_and_captured_tampering(tmp_path):
     raw = root / "raw/docs" / REVISION / "docs/run.rst"
     raw.write_bytes(raw.read_bytes() + b"changed\n")
     assert verify_build(root) == ["raw hash mismatch for run"]
+
+
+@pytest.mark.parametrize(
+    ("field", "value"), [("release", "2.0"), ("notes", "Fully validated on all machines.")]
+)
+def test_approved_build_rejects_edited_acquisition_metadata(tmp_path, field, value):
+    """Approval validation, export, and packaging reject the same edits."""
+    root = tmp_path / "build"
+    curate(_scope(tmp_path), root, fetch=FILES.__getitem__, sleep=lambda _: None)
+    _approve(root)
+    assert verify_build(root) == []
+    assert _validate_approved(root).returncode == 0
+
+    path = root / "acquisition.json"
+    record = json.loads(path.read_text())
+    record["documents"][0][field] = value
+    path.write_text(json.dumps(record), encoding="utf-8")
+
+    message = "acquisition record does not match its review"
+    result = _validate_approved(root)
+    assert result.returncode == 2
+    assert message in result.stderr
+    assert verify_build(root) == [message]
+    with pytest.raises(CurationValidationError, match=message):
+        export_runtime_corpus(root, tmp_path / "runtime.json")
+    with pytest.raises(CurationValidationError, match=message):
+        package(root, tmp_path / "release", "1.0.0")
+
+
+@pytest.mark.parametrize(
+    ("problem", "message"),
+    [
+        ("missing acquisition", "invalid acquisition record"),
+        ("missing fingerprint", "rerun make corpus-curate and review again"),
+        ("malformed review", "invalid review"),
+    ],
+)
+def test_approval_reports_invalid_acquisition_binding(tmp_path, problem, message):
+    """Incomplete or malformed builds fail with a validation error, not a traceback."""
+    root = tmp_path / "build"
+    curate(_scope(tmp_path), root, fetch=FILES.__getitem__, sleep=lambda _: None)
+    _approve(root)
+    review_path = root / "captured" / "review.json"
+    if problem == "missing acquisition":
+        (root / "acquisition.json").unlink()
+    elif problem == "missing fingerprint":
+        review = json.loads(review_path.read_text())
+        del review["acquisition_sha256"]
+        review_path.write_text(json.dumps(review), encoding="utf-8")
+    elif problem == "malformed review":
+        review_path.write_text("[]", encoding="utf-8")
+        (root / "raw/docs" / REVISION / "docs/run.rst").write_bytes(b"changed")
+        assert "raw hash mismatch for run" in verify_build(root)
+
+    result = _validate_approved(root)
+    assert result.returncode == 2
+    assert message in result.stderr
+    assert "Traceback" not in result.stderr
+    assert any(message in failure for failure in verify_build(root))
+
+
+def test_acquisition_binding_preserves_capture_hashes_and_ignores_download_time(tmp_path):
+    """Acquisition binding leaves capture bytes and standalone approval unchanged."""
+    root = tmp_path / "build"
+    standalone = tmp_path / "standalone"
+    curate(_scope(tmp_path), root, fetch=FILES.__getitem__, sleep=lambda _: None)
+    # Match the standalone pilot layout: its acquisition record is under raw/.
+    shutil.copytree(root / "prepared", standalone / "prepared")
+    shutil.copyfile(root / "capture-manifest.json", standalone / "capture-manifest.json")
+    (standalone / "raw").mkdir()
+    shutil.copyfile(root / "acquisition.json", standalone / "raw" / "acquisition.json")
+    capture(standalone / "capture-manifest.json", standalone / "captured")
+    _approve(standalone)
+    assert _validate_approved(standalone).returncode == 0
+
+    captured = root / "captured"
+    plain_capture = standalone / "captured"
+    bound_review = json.loads((captured / "review.json").read_text())
+    plain_review = json.loads((plain_capture / "review.json").read_text())
+    for artifact in ("snapshot", "catalog"):
+        assert (captured / f"{artifact}.json").read_bytes() == (
+            plain_capture / f"{artifact}.json"
+        ).read_bytes()
+        assert bound_review[f"{artifact}_sha256"] == plain_review[f"{artifact}_sha256"]
+
+    path = root / "acquisition.json"
+    record = json.loads(path.read_text())
+    record["documents"][0]["acquired_at"] = "2000-01-01T00:00:00+00:00"
+    path.write_text(json.dumps(record, sort_keys=True), encoding="utf-8")
+    _approve(root)
+    assert verify_build(root) == []
+    assert _validate_approved(root).returncode == 0
 
 
 def test_verify_build_reports_builds_from_another_scope(tmp_path):

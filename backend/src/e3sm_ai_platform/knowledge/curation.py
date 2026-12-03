@@ -169,7 +169,7 @@ class Catalog(BaseModel):
 
 
 class ReviewArtifact(BaseModel):
-    """Hash-bound review decision for one snapshot and catalog pair."""
+    """Hash-bound review decision for a capture and optional acquisition record."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -178,6 +178,7 @@ class ReviewArtifact(BaseModel):
     snapshot_sha256: str
     catalog_sha256: str
     record_hashes: dict[str, str]
+    acquisition_sha256: str | None = None
 
 
 class ChangeSet(BaseModel):
@@ -239,14 +240,22 @@ def refresh(
 
 
 def validate_corpus(root: Path | str, *, require_approved: bool = False) -> list[str]:
-    """Return all offline validation failures for a corpus artifact root."""
-    root = Path(root)
+    """Return offline validation failures for captured artifacts, not acquisition data."""
+    failures, _ = _validate_corpus(Path(root), require_approved=require_approved)
+
+    return failures
+
+
+def _validate_corpus(
+    root: Path, *, require_approved: bool = False
+) -> tuple[list[str], ReviewArtifact | None]:
+    """Validate captured artifacts and return the parsed review for build checks."""
     failures: list[str] = []
     snapshot = _try_load(root / "snapshot.json", Snapshot, "snapshot", failures)
     catalog = _try_load(root / "catalog.json", Catalog, "catalog", failures)
     review = _try_load(root / "review.json", ReviewArtifact, "review", failures)
     if snapshot is None or catalog is None or review is None:
-        return failures
+        return failures, review
 
     failures.extend(_record_failures(snapshot.records, root))
     if snapshot.records != catalog.records:
@@ -261,7 +270,7 @@ def validate_corpus(root: Path | str, *, require_approved: bool = False) -> list
     if require_approved and not review.approved:
         failures.append("review is not approved")
 
-    return failures
+    return failures, review
 
 
 def _normalize_markdown(content: str | bytes) -> str:
