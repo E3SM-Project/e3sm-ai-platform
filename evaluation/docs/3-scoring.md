@@ -96,14 +96,36 @@ Report these separately from answer quality. None needs an LLM judge.
 
 ## Baseline results
 
-The table summarizes each run. The benchmark report holds the full metrics.
+Runs used the full [`corpus-v0.1.0` release][release], the same 100 synthetic
+questions, and code revision `8033b92`. Dense modes used
+[`BAAI/bge-small-en-v1.5` at `5c38ec7`][model]; latency was measured on an Apple
+M2. Full results are in the local `corpus/local/benchmarks/issue-42.json` report.
 
-| Run | Based on | Change | Recall@4 | Recall@8 | MRR@8 | Cited recall | False refusal | False answer | Latency p50 | Keep? |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| B1 | — | Lexical (default) | | | | | | | | Baseline |
-| B2 | B1 | Semantic | | | | | | | | |
-| B3 | B1 | Hybrid | | | | | | | | |
+| Run | Retrieval | Recall@4 | Recall@8 | MRR@8 | Cited recall | False refusals | False answers | Latency p50 / p95 (s) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| B1 | Lexical (default) | 0.567 | 0.652 | 0.484 | 0.567 | 6/80 | 18/20 | 1.244 / 1.795 |
+| B2 | Semantic | 0.665 | 0.758 | 0.637 | 0.615 | 6/80 | 17/20 | 1.687 / 2.566 |
+| B3 | Hybrid | 0.685 | 0.765 | 0.617 | 0.654 | 6/80 | 18/20 | 1.567 / 2.823 |
+
+Hybrid had the highest mean Recall@8; semantic ranked the first required source
+highest and found the most required documents in total (78/109 vs. 76/109 for
+hybrid and 65/109 for lexical). Leave defaults unchanged: all modes answered at
+least 17 of the 20 questions they should have refused.
+
+### Lexical failure review
+
+- **34/80 answerable questions** missed at least one required document in the
+  top 8. Compare misses across modes to see which a semantic or hybrid mode
+  recovers without hurting other cases.
+- **5/80 answerable questions** found all required documents in the top 8 but
+  did not cite them all. Check evidence acceptance and the four-chunk answer
+  limit separately from retrieval.
+- **18/20 should-refuse questions** got an answer. Inspect which related but
+  insufficient excerpts passed evidence acceptance, then test stricter gates
+  against both false answer and false refusal rates.
 
 [#21]: https://github.com/E3SM-Project/e3sm-ai-platform/issues/21
 [#38]: https://github.com/E3SM-Project/e3sm-ai-platform/issues/38
 [#42]: https://github.com/E3SM-Project/e3sm-ai-platform/issues/42
+[release]: https://github.com/E3SM-Project/e3sm-ai-platform/releases/tag/corpus-v0.1.0
+[model]: https://huggingface.co/BAAI/bge-small-en-v1.5/tree/5c38ec7c405ec4b44b94cc5a9bb96e735b38267a
