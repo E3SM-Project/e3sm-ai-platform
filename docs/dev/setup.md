@@ -31,18 +31,9 @@ Run backend tests:
 make backend-test
 ```
 
-Run the deterministic integration evaluation against the packaged backend
-adapter:
-
-```bash
-make evaluation-test
-```
-
-The Makefile expands that target to:
-
-```bash
-E3SM_ASSIST_EVALUATOR=e3sm_ai_platform.evaluation:evaluate uv run --all-packages pytest evaluation
-```
+Run the deterministic response-contract suite with `make evaluation-test`.
+Unlike `make backend-test`, it downloads and verifies the pinned corpus release.
+See the [evaluation guide](../../evaluation/README.md) for requirements.
 
 ## Frontend package
 
@@ -155,9 +146,8 @@ make backend-typecheck
 make evaluation-typecheck
 ```
 
-`make check` currently runs backend tests, backend Ruff lint, backend ty,
-evaluation tests, evaluation Ruff lint, and evaluation ty. It does not run the
-frontend checks.
+`make check` runs backend and evaluation tests, lint, and type checks.
+It needs GitHub access for `make evaluation-test` and does not run frontend checks.
 
 Optional full pre-commit validation from repository guidance:
 

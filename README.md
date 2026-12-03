@@ -41,7 +41,7 @@ curl -X POST http://localhost:8000/query \
   -d '{"question":"How do I choose an E3SM compset?"}'
 ```
 
-After dependencies are installed, the default configuration runs and tests locally without proprietary services or external network requests. It uses the packaged corpus, lexical retrieval, and deterministic response generation.
+After dependencies are installed, the default backend and its tests run offline with the bundled corpus, lexical retrieval, and deterministic responses. The [response-contract suite](evaluation/README.md) downloads a pinned corpus release.
 
 `make backend-env` creates `backend/.env` from `backend/.env.example` when it
 does not already exist. It never overwrites an existing local configuration.
@@ -146,7 +146,7 @@ The optional tracing stack uses Docker Compose. See [Observability](docs/dev/obs
 
 ## Limitations
 
-- The [curated corpus](docs/dev/corpus-curation.md) covers selected E3SM components and tools at pinned revisions, not all tools or the latest upstream documentation. Answer quality depends on coverage, chunking, and retrieval configuration.
+- The [curated corpus](docs/corpus/curation.md) covers selected E3SM components and tools at pinned revisions, not all tools or the latest upstream documentation. Answer quality depends on coverage, chunking, and retrieval configuration.
 - Web and operational connectors are extension points without bundled live production implementations.
 - Authentication, access control, and persistent conversation history are not implemented.
 - The optional OpenAI-compatible provider requires a backend-only API key and base URL; optional Argo requires an ANL username and the ANL network. Never place secrets in the frontend or commit them. See [Developer setup](docs/dev/setup.md).
@@ -157,8 +157,6 @@ The optional tracing stack uses Docker Compose. See [Observability](docs/dev/obs
 - [Usage guide](docs/user/usage.md)
 - [Developer setup](docs/dev/setup.md)
 - [Architecture](docs/dev/architecture.md)
-- [Evaluation](docs/dev/evaluation.md)
+- [Evaluation](evaluation/README.md)
 - [Observability](docs/dev/observability.md)
-- [Corpus curation](docs/dev/corpus-curation.md)
-- [Prototype status](docs/dev/prototype-status.md)
-- [Roadmap](docs/roadmap.md)
+- [Corpus curation](docs/corpus/curation.md)

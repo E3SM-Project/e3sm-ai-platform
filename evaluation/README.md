@@ -1,38 +1,61 @@
-# E3SM Assist evaluation adapter contract
+# E3SM Assist evaluation contract
 
-This directory contains the independent deterministic integration evaluation.
-The canonical evaluation guide is [../docs/dev/evaluation.md](../docs/dev/evaluation.md).
+This independent pytest suite checks the response contract without live LLM or
+web requests. For the broader quality baseline, see:
 
-Configure a synchronous Python adapter before running pytest:
+1. [Synthetic questions](docs/1-synthetic-questions.md)
+2. [Agent-assisted human review](docs/2-agent-assisted-human-review.md)
+3. [Scoring guide](docs/3-scoring.md)
 
-```sh
-E3SM_ASSIST_EVALUATOR=e3sm_ai_platform.evaluation:evaluate \
-  uv run --all-packages pytest evaluation
-```
+## Run the suite
 
-Run this command from the repository root. `--all-packages` makes the evaluation
-and backend workspace packages available together.
+From the repository root, run `make evaluation-test`. This is also the CI
+command. It uses `curl`, `shasum`, and `tar` to download and verify the pinned
+[v0.1.0 runtime archive][release] on each run. GitHub access is required.
+The [publication record][publication] lists the archive checksum and reviewed
+snapshot hash.
+The backend adapter uses the staged corpus, lexical retrieval, and deterministic
+answers, without reading `backend/.env` or falling back to the bundled corpus.
 
-`evaluate(question: str) -> Mapping[str, object]` receives one question and must return a mapping with this shape:
+To run pytest with a different adapter, set `E3SM_ASSIST_EVALUATOR` and use
+`uv run --all-packages pytest evaluation`. Without an adapter, the tests skip.
+The previous `e3sm_ai_platform.evaluation:evaluate` adapter still serves the
+bundled corpus, whose IDs no longer match these fixtures. Use `make evaluation-test`
+for the release-backed suite.
+
+For lint and type checks, run `make evaluation-lint` and `make evaluation-typecheck`.
+
+Replace `E3SM_COMPASS_EVALUATOR` with `E3SM_ASSIST_EVALUATOR` in existing scripts.
+
+## Adapter contract
+
+Pytest imports the adapter once per session and calls it for each fixture
+question. The adapter must be synchronous: `evaluate(question: str) ->
+Mapping[str, object]`. Return a mapping with these fields:
 
 ```python
 {
-    "answer": "...",                         # str
-    "route": "curated",                       # exactly: curated | web | future_operational | insufficient_evidence
-    "retrieved_evidence": [
-        {"source_id": "user-guide:compsets", "text": "..."}  # flat list, not nested by source
-    ],
-    "citations": [
-        {"source_id": "user-guide:compsets", "provenance": "official URL or corpus provenance"}
-    ],
+    "answer": "...",
+    "route": "curated",
+    "retrieved_evidence": [{"source_id": "E3SM.docs.user-guide.index.md", "text": "..."}],
+    "citations": [{"source_id": "E3SM.docs.user-guide.index.md", "provenance": "..."}],
     "insufficient_evidence": False,
 }
 ```
 
-`retrieved_evidence` is always a flat list of records with `source_id`. Each citation has both `source_id` and `provenance`. `insufficient_evidence` is a boolean. An API adapter may call `POST /query` and normalize its response to this mapping; keep HTTP/client details out of the tests.
+- `route` must be `curated`, `web`, `future_operational`, or `insufficient_evidence`.
+- `retrieved_evidence` must be a flat list of records with `source_id`. Each
+  citation must include `source_id` and `provenance`.
+- For curated cases, retrieved evidence must include the source IDs expected by
+  [the fixtures](fixtures/e3sm_questions.json). Translate backend IDs if needed.
+- For unsupported cases, use the `insufficient_evidence` route, set the boolean
+  `insufficient_evidence` to `True`, return no retrieved evidence, and state in
+  the answer that evidence is insufficient.
 
-Pytest imports the adapter once per session and invokes it once for every fixture question. Keep it deterministic: no live LLM or web requests are needed for these assertions.
+The built-in release adapter (`e3sm_ai_platform.evaluation:evaluate_curated`)
+uses the backend query service and requires `EVALUATION_CORPUS_PATH` to point
+at the staged JSON. An HTTP adapter can call `POST /query` and normalize the
+response; keep HTTP details out of the tests.
 
-Curated corpus records must use the `source_id` values named in `fixtures/e3sm_questions.json` (or the adapter must translate backend identifiers to them). For curated cases, expected source IDs must appear in `retrieved_evidence`; citations must contain both `source_id` and `provenance`. Unsupported cases must return the `insufficient_evidence` route, set `insufficient_evidence` to `true`, return no retrieved evidence, and say that evidence is insufficient in the answer.
-
-Without a configured evaluator, integration tests skip rather than guessing a backend package path.
+[release]: https://github.com/E3SM-Project/e3sm-ai-platform/releases/tag/corpus-v0.1.0
+[publication]: https://github.com/E3SM-Project/e3sm-ai-platform/issues/44#issuecomment-7390447789
