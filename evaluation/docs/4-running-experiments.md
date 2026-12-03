@@ -12,8 +12,11 @@ defines the metrics.
 | Does retrieval improve the answer? | Compare the best retrieval mode with a model-only run that receives no retrieved excerpts. | Use the same expert questions, LLM, and comparable answer instructions. The model-only run bypasses the production evidence gate; it is not a run forced to refuse. |
 | Which LLM gives better answers? | Change the answer model. | Use the same expert questions, prompt, and retrieved excerpts. |
 
-Run the [#42] retrieval comparison from the root of a Git checkout against a verified
-corpus build:
+From the repository root, use a local build or run `make corpus-fetch VERSION=<version>`
+and use the extracted directory in the printed command. Fetching requires network
+access; the default lexical benchmark runs offline once dependencies are installed.
+
+Run the [#42] retrieval comparison against either build:
 
 ```bash
 make corpus-coverage CORPUS_BUILD=<build> COVERAGE_MODE=all \

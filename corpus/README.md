@@ -47,10 +47,18 @@ the question's design and review status:
 | `should_refuse` | `true` when no corpus document answers the question. Both document lists are empty; the entry counts toward refusal and latency metrics only. |
 | `needs_review`, `review_note` | Flag and explanation when the expected documents or scenario label are uncertain. |
 
-Use `make corpus-coverage` for the default lexical baseline or
-`make corpus-coverage COVERAGE_MODE=all` to benchmark all three retrieval modes.
-See [running experiments](../evaluation/docs/4-running-experiments.md) for
-report paths and model settings.
+## Benchmark a corpus
+
+- **GitHub release:** Run `make corpus-fetch` (defaults to `0.1.0`) or
+  `make corpus-fetch VERSION=<version>`. This downloads and verifies the full
+  release, unpacks it under `corpus/local/e3sm-corpus-<version>/`, and prints
+  the benchmark command. It does not replace an existing directory.
+- **Local build:** Run `make corpus-coverage` for `corpus/local/corpus/`, or
+  pass `CORPUS_BUILD=<path>` to benchmark another build.
+
+Lexical coverage runs offline once dependencies are installed. See
+[running experiments](../evaluation/docs/4-running-experiments.md) for dense
+retrieval modes and report settings.
 
 ## Local files
 
@@ -65,6 +73,7 @@ corpus/
       prepared/         # verbatim Markdown inputs
       capture-manifest.json
       captured/         # content, snapshot, catalog, review
+    e3sm-corpus-<version>/ # make corpus-fetch output
     coverage.json       # make corpus-coverage report
     runtime-corpus.json # make corpus-export output for CORPUS_PATH
     release/            # make corpus-package output (approved builds only)
