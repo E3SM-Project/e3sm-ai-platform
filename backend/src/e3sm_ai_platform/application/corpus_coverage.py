@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import hashlib
+from collections.abc import Sequence
 from math import ceil
 from pathlib import Path
 from statistics import fmean, median
 from time import perf_counter
+from typing import Literal
+from uuid import uuid4
 
 from llama_index.core.evaluation.retrieval.metrics import MRR, Recall
 from pydantic import BaseModel, ConfigDict
@@ -14,13 +17,14 @@ from pydantic import BaseModel, ConfigDict
 from e3sm_ai_platform.application.generation import generate_response
 from e3sm_ai_platform.application.service import MIN_SEARCH_K, AssistService
 from e3sm_ai_platform.domain.models import Citation, Evidence, QueryRequest
-from e3sm_ai_platform.infrastructure.settings import Settings
+from e3sm_ai_platform.infrastructure.settings import DEFAULT_EMBEDDING_MODEL, Settings
 from e3sm_ai_platform.knowledge.corpus_build import runtime_entries
 from e3sm_ai_platform.knowledge.curation import SCHEMA_VERSION, CurationValidationError
 
 SEARCH_K = MIN_SEARCH_K
 ANSWER_TOP_K = 4
 RETRIEVAL_CUTOFFS = (4, SEARCH_K)
+BENCHMARK_MODES = ("lexical", "semantic", "hybrid")
 
 
 class CoverageQuestion(BaseModel):
@@ -98,11 +102,19 @@ class QuestionCoverage(BaseModel):
     accepted_cited: list[str] = []
 
 
-class CoverageReport(BaseModel):
-    """Coverage results for every question against one corpus build."""
+class CoverageRun(BaseModel):
+    """Coverage results and effective settings for one retrieval configuration."""
 
-    schema_version: int = SCHEMA_VERSION
-    snapshot_sha256: str
+    run_id: str
+    retrieval_mode: str
+    embedding_model: str | None
+    generator: Literal["deterministic"] = "deterministic"
+    reranker: None = None
+    lexical_min_coverage: float
+    lexical_min_score: float
+    semantic_min_score: float
+    lexical_weight: float
+    semantic_weight: float
     search_k: int = SEARCH_K
     answer_top_k: int = ANSWER_TOP_K
     expected_total: int
@@ -122,6 +134,17 @@ class CoverageReport(BaseModel):
     latency_p50_seconds: float | None
     latency_p95_seconds: float | None
     questions: list[QuestionCoverage]
+
+
+class CoverageReport(BaseModel):
+    """Versioned benchmark report with shared inputs and one entry per run."""
+
+    schema_version: Literal[2] = 2
+    snapshot_sha256: str
+    questions_sha256: str
+    code_revision: str | None
+    working_tree_dirty: bool | None
+    runs: list[CoverageRun]
 
 
 def load_questions(path: Path | str) -> QuestionSet:
@@ -144,8 +167,81 @@ def load_questions(path: Path | str) -> QuestionSet:
         answerable questions without expected documents, or should-refuse
         questions with expected documents.
     """
+    return _read_questions(path)[0]
+
+
+def measure_coverage(
+    build_root: Path | str,
+    questions_path: Path | str,
+    *,
+    retrieval_modes: Sequence[str] = ("lexical",),
+    embedding_model: str = DEFAULT_EMBEDDING_MODEL,
+    code_revision: str | None = None,
+    working_tree_dirty: bool | None = None,
+) -> CoverageReport:
+    """Run both question groups against a build and report deterministic scores.
+
+    Parameters
+    ----------
+    build_root : Path or str
+        Verified build directory written by ``curate``.
+    questions_path : Path or str
+        Question set JSON, such as ``corpus/questions.json``.
+    retrieval_modes : sequence of str
+        Configurations to benchmark, in run order.
+    embedding_model : str
+        Hugging Face model ID or local model directory for dense retrieval.
+    code_revision : str or None
+        Git revision to record in the report.
+    working_tree_dirty : bool or None
+        Whether local changes may affect reproducibility.
+
+    Returns
+    -------
+    CoverageReport
+        Shared input hashes and per-run results.
+
+    Raises
+    ------
+    CurationValidationError
+        If benchmark inputs are invalid or the questions name absent documents.
+    """
+    if not retrieval_modes or any(mode not in BENCHMARK_MODES for mode in retrieval_modes):
+        raise CurationValidationError("select at least one valid retrieval mode")
+    questions, questions_sha256 = _read_questions(questions_path)
+    root = Path(build_root)
+    entries = runtime_entries(root)
+    snapshot_sha256 = hashlib.sha256((root / "captured" / "snapshot.json").read_bytes()).hexdigest()
+    known = {entry.source_id for entry in entries}
+    labeled = {
+        doc
+        for question in questions.questions
+        for doc in (*question.expected_documents, *question.optional_documents)
+    }
+    missing = sorted(labeled - known)
+    if missing:
+        raise CurationValidationError(f"question documents not in build: {', '.join(missing)}")
+
+    runs = []
+    for mode in retrieval_modes:
+        settings = Settings(retrieval_mode=mode, embedding_model=embedding_model)
+        service = AssistService(generator=generate_response, settings=settings, entries=entries)
+        results = [_measure(service, question) for question in questions.questions]
+        runs.append(_summarize(settings, results))
+
+    return CoverageReport(
+        snapshot_sha256=snapshot_sha256,
+        questions_sha256=questions_sha256,
+        code_revision=code_revision,
+        working_tree_dirty=working_tree_dirty,
+        runs=runs,
+    )
+
+
+def _read_questions(path: Path | str) -> tuple[QuestionSet, str]:
     try:
-        questions = QuestionSet.model_validate_json(Path(path).read_bytes())
+        payload = Path(path).read_bytes()
+        questions = QuestionSet.model_validate_json(payload)
     except (OSError, ValueError) as error:
         raise CurationValidationError(f"invalid question set: {error}") from error
     ids = [question.id for question in questions.questions]
@@ -164,46 +260,7 @@ def load_questions(path: Path | str) -> QuestionSet:
     if failures:
         raise CurationValidationError("; ".join(failures))
 
-    return questions
-
-
-def measure_coverage(build_root: Path | str, questions_path: Path | str) -> CoverageReport:
-    """Run both question groups against a build and report deterministic scores.
-
-    Parameters
-    ----------
-    build_root : Path or str
-        Build directory written by ``curate``.
-    questions_path : Path or str
-        Question set JSON, such as ``corpus/questions.json``.
-
-    Returns
-    -------
-    CoverageReport
-        Per-question retrieved and cited documents and overall totals.
-
-    Raises
-    ------
-    CurationValidationError
-        If the question set is invalid or names documents absent from the build.
-    """
-    root = Path(build_root)
-    questions = load_questions(questions_path).questions
-    entries = runtime_entries(root)
-    known = {entry.source_id for entry in entries}
-    labeled = {
-        doc
-        for question in questions
-        for doc in (*question.expected_documents, *question.optional_documents)
-    }
-    missing = sorted(labeled - known)
-    if missing:
-        raise CurationValidationError(f"question documents not in build: {', '.join(missing)}")
-
-    service = AssistService(generator=generate_response, settings=Settings(), entries=entries)
-    results = [_measure(service, question) for question in questions]
-
-    return _summarize(_sha256_file(root / "captured" / "snapshot.json"), results)
+    return questions, hashlib.sha256(payload).hexdigest()
 
 
 def _measure(service: AssistService, question: CoverageQuestion) -> QuestionCoverage:
@@ -265,15 +322,22 @@ def _retrieval_scores(
     )
 
 
-def _summarize(snapshot_sha256: str, results: list[QuestionCoverage]) -> CoverageReport:
+def _summarize(settings: Settings, results: list[QuestionCoverage]) -> CoverageRun:
     answerable = [result for result in results if not result.should_refuse]
     should_refuse = [result for result in results if result.should_refuse]
     false_refusals = sum(result.insufficient_evidence for result in answerable)
     false_answers = sum(not result.insufficient_evidence for result in should_refuse)
     times = sorted(result.latency_seconds for result in results)
 
-    return CoverageReport(
-        snapshot_sha256=snapshot_sha256,
+    return CoverageRun(
+        run_id=uuid4().hex,
+        retrieval_mode=settings.retrieval_mode,
+        embedding_model=settings.embedding_model if settings.retrieval_mode != "lexical" else None,
+        lexical_min_coverage=settings.retrieval_lexical_min_coverage,
+        lexical_min_score=settings.retrieval_lexical_min_score,
+        semantic_min_score=settings.retrieval_semantic_min_score,
+        lexical_weight=settings.retrieval_lexical_weight,
+        semantic_weight=settings.retrieval_semantic_weight,
         expected_total=sum(len(result.expected) for result in answerable),
         expected_retrieved_total=sum(len(result.expected_retrieved) for result in answerable),
         questions_citing_expected=sum(bool(result.expected_cited) for result in answerable),
@@ -304,8 +368,3 @@ def _summarize(snapshot_sha256: str, results: list[QuestionCoverage]) -> Coverag
 
 def _mean(values: list[float]) -> float | None:
     return fmean(values) if values else None
-
-
-def _sha256_file(path: Path) -> str:
-    """Return the SHA-256 digest of a file."""
-    return hashlib.sha256(path.read_bytes()).hexdigest()

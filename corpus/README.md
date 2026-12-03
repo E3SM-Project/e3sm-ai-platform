@@ -44,8 +44,13 @@ the question's design and review status:
 | `persona` | `new-user`, `analyst`, `model-developer`, or `researcher` |
 | `origin` | `synthetic-37` |
 | `optional_documents` | Supporting corpus document IDs accepted as citations but not required for recall. Defaults to an empty list and must not overlap `expected_documents`. |
-| `should_refuse` | `true` when no corpus document answers the question. Both document lists are empty, and `make corpus-coverage` skips the entry. |
+| `should_refuse` | `true` when no corpus document answers the question. Both document lists are empty; the entry counts toward refusal and latency metrics only. |
 | `needs_review`, `review_note` | Flag and explanation when the expected documents or scenario label are uncertain. |
+
+Use `make corpus-coverage` for the default lexical baseline or
+`make corpus-coverage COVERAGE_MODE=all` to benchmark all three retrieval modes.
+See [running experiments](../evaluation/docs/4-running-experiments.md) for
+report paths and model settings.
 
 ## Local files
 

@@ -32,7 +32,7 @@ help:
 	  'Corpus:' \
 	  '  corpus-curate                 Download selected sources and build the local corpus' \
 	  '  corpus-validate               Validate the local corpus build offline' \
-	  '  corpus-coverage               Report representative-question coverage of the build' \
+	  '  corpus-coverage               Benchmark a build (COVERAGE_MODE=lexical|semantic|hybrid|all)' \
 	  '  corpus-export                 Write the build as a runtime corpus for CORPUS_PATH' \
 	  '  corpus-package VERSION=x      Write full and runtime archives for an approved corpus build' '' \
 	  'Observability:' \
@@ -130,6 +130,8 @@ evaluation-typecheck:
 
 CORPUS_BUILD ?= corpus/local/corpus
 CORPUS_RELEASE ?= corpus/local/release
+COVERAGE_MODE ?= lexical
+COVERAGE_OUTPUT ?= corpus/local/coverage.json
 CORPUS_CLI = uv run --all-packages python backend/scripts/corpus.py
 
 corpus-curate:
@@ -140,7 +142,9 @@ corpus-validate:
 	$(CORPUS_CLI) verify-build $(CORPUS_BUILD) --scope corpus/sources.json
 
 corpus-coverage:
-	$(CORPUS_CLI) coverage $(CORPUS_BUILD) corpus/questions.json --output corpus/local/coverage.json
+	$(CORPUS_CLI) coverage "$(CORPUS_BUILD)" corpus/questions.json \
+	  --retrieval-mode "$(COVERAGE_MODE)" --output "$(COVERAGE_OUTPUT)" \
+	  $(if $(COVERAGE_EMBEDDING_MODEL),--embedding-model "$(COVERAGE_EMBEDDING_MODEL)")
 
 corpus-export:
 	$(CORPUS_CLI) export $(CORPUS_BUILD) corpus/local/runtime-corpus.json

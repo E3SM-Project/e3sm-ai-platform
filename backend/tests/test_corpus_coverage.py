@@ -9,6 +9,7 @@ import pytest
 
 from e3sm_ai_platform.application import corpus_coverage
 from e3sm_ai_platform.application.corpus_coverage import load_questions, measure_coverage
+from e3sm_ai_platform.knowledge import retrieval
 from e3sm_ai_platform.knowledge.corpus_build import curate
 from e3sm_ai_platform.knowledge.curation import CurationValidationError
 from e3sm_ai_platform.knowledge.retrieval import InMemoryVectorStore
@@ -76,7 +77,7 @@ def test_measure_coverage_reports_retrieved_and_cited_documents(tmp_path):
         ],
     )
 
-    report = measure_coverage(root, questions)
+    report = measure_coverage(root, questions).runs[0]
 
     result = report.questions[0]
     assert result.expected_retrieved == ["submit"]
@@ -114,7 +115,7 @@ def test_optional_documents_are_accepted_citations_without_counting_toward_recal
         return [item for item in search(self, question, top_k) if item.source.source_id == "submit"]
 
     monkeypatch.setattr(InMemoryVectorStore, "search", optional_only)
-    report = measure_coverage(root, questions)
+    report = measure_coverage(root, questions).runs[0]
     result = report.questions[0]
 
     assert result.optional == ["submit"]
@@ -205,7 +206,7 @@ def test_refusal_rates_and_latency_use_both_question_groups(tmp_path, monkeypatc
     clock = iter([0, 1, 2, 4, 5, 8, 9, 13])
     monkeypatch.setattr(corpus_coverage, "perf_counter", lambda: next(clock))
 
-    report = measure_coverage(root, questions)
+    report = measure_coverage(root, questions).runs[0]
 
     assert [result.id for result in report.questions] == [
         "submit",
@@ -250,12 +251,65 @@ def test_coverage_preserves_raw_ranks_and_searches_once(tmp_path, monkeypatch):
         return [results["setup"]] * 4 + [results["submit"]] * 2
 
     monkeypatch.setattr(InMemoryVectorStore, "search", ranked_search)
-    result = measure_coverage(root, questions).questions[0]
+    result = measure_coverage(root, questions).runs[0].questions[0]
 
     assert calls == [8]
     assert result.recall_at == {4: 0.0, 8: 1.0}
     assert result.mrr_at == {4: 0.0, 8: 0.2}
     assert len(result.ranked_candidates) == 6
+
+
+def test_benchmark_report_keeps_three_modes_under_the_same_input_hashes(tmp_path, monkeypatch):
+    """Dense modes use the chosen model and share inputs with the lexical run."""
+    root = _build(tmp_path)
+    questions = _questions(
+        tmp_path,
+        [
+            {
+                "id": "q",
+                "question": "When should I run case.submit?",
+                "expected_documents": ["submit"],
+            }
+        ],
+    )
+    model_loads = []
+
+    class StubEmbedder:
+        def __init__(self, model_name):
+            model_loads.append(model_name)
+
+        def embed_query(self, text):
+            return self.embed_text(text)
+
+        def embed_text(self, text):
+            return [0.0, 1.0] if "submit" in text else [1.0, 0.0]
+
+    monkeypatch.setattr(retrieval, "HuggingFaceEmbedder", StubEmbedder)
+    report = measure_coverage(
+        root,
+        questions,
+        retrieval_modes=corpus_coverage.BENCHMARK_MODES,
+        embedding_model="stub",
+        code_revision=REVISION,
+        working_tree_dirty=False,
+    )
+
+    payload = json.loads(report.model_dump_json())
+    assert payload["schema_version"] == 2
+    assert (
+        payload["snapshot_sha256"]
+        == hashlib.sha256((root / "captured/snapshot.json").read_bytes()).hexdigest()
+    )
+    assert payload["questions_sha256"] == hashlib.sha256(questions.read_bytes()).hexdigest()
+    assert payload["code_revision"] == REVISION
+    assert payload["working_tree_dirty"] is False
+    assert [run.retrieval_mode for run in report.runs] == ["lexical", "semantic", "hybrid"]
+    assert [run.embedding_model for run in report.runs] == [None, "stub", "stub"]
+    assert len({run.run_id for run in report.runs}) == 3
+    assert model_loads == ["stub", "stub"]
+    assert all(run.generator == "deterministic" for run in report.runs)
+    assert all([case.id for case in run.questions] == ["q"] for run in report.runs)
+    assert corpus_coverage.CoverageReport.model_validate_json(report.model_dump_json()) == report
 
 
 def test_checked_in_questions_use_every_explicit_document():

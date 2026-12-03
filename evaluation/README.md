@@ -6,6 +6,7 @@ web requests. For the broader quality baseline, see:
 1. [Synthetic questions](docs/1-synthetic-questions.md)
 2. [Agent-assisted human review](docs/2-agent-assisted-human-review.md)
 3. [Scoring guide](docs/3-scoring.md)
+4. [Running and comparing experiments](docs/4-running-experiments.md)
 
 ## Run the suite
 
