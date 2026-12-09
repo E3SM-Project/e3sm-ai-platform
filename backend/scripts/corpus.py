@@ -2,21 +2,29 @@
 
 ``validate-sources`` validates an upstream acquisition scope (for example,
 ``corpus/sources.json``).  ``curate`` downloads every selected document in a
-scope at its pinned revision and builds a validated local corpus; it is the only
-command that uses the network.  ``capture`` and ``refresh`` instead require a
+scope at its pinned revision and builds a validated local corpus.  ``capture`` and ``refresh`` instead require a
 separate pinned local capture manifest with local Markdown content.  ``package``
 writes full and runtime archives for an approved build without uploading them.  ``coverage`` reports
-which expected documents each representative question retrieves and cites, and
-``export`` writes a build as a runtime corpus JSON array for ``CORPUS_PATH``.
+retrieval, citation, refusal, and latency metrics; dense modes may download an
+embedding model. ``export`` writes a runtime corpus JSON array for ``CORPUS_PATH``.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import logging
+import subprocess
+import sys
 from pathlib import Path
 
-from e3sm_ai_platform.application.corpus_coverage import measure_coverage
+from e3sm_ai_platform.application.corpus_coverage import (
+    BENCHMARK_MODES,
+    RETRIEVAL_CUTOFFS,
+    CoverageReport,
+    measure_coverage,
+)
+from e3sm_ai_platform.infrastructure.settings import DEFAULT_EMBEDDING_MODEL
 from e3sm_ai_platform.knowledge.corpus_build import (
     curate,
     export_runtime_corpus,
@@ -34,7 +42,7 @@ from e3sm_ai_platform.knowledge.curation import (
 
 
 def main() -> int:
-    """Run the local-only corpus curation command line interface."""
+    """Run the corpus curation and benchmark command line interface."""
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     capture_parser = commands.add_parser(
@@ -90,11 +98,15 @@ def main() -> int:
     export_parser.add_argument("root", type=Path, help="build directory from curate")
     export_parser.add_argument("output", type=Path, help="runtime corpus JSON file")
     coverage_parser = commands.add_parser(
-        "coverage", help="report expected documents retrieved and cited per question"
+        "coverage", help="benchmark retrieval, citations, refusals, and latency"
     )
     coverage_parser.add_argument("root", type=Path, help="build directory from curate")
     coverage_parser.add_argument("questions", type=Path, help="question set JSON")
-    coverage_parser.add_argument("--output", type=Path, help="write the JSON report here")
+    coverage_parser.add_argument(
+        "--retrieval-mode", choices=(*BENCHMARK_MODES, "all"), default="lexical"
+    )
+    coverage_parser.add_argument("--embedding-model", default=DEFAULT_EMBEDDING_MODEL)
+    coverage_parser.add_argument("--output", type=Path, help="write the JSON benchmark report here")
     args = parser.parse_args()
     try:
         if args.command == "curate":
@@ -112,7 +124,19 @@ def main() -> int:
             count = export_runtime_corpus(args.root, args.output)
             print(f"exported {count} entries; set CORPUS_PATH={args.output.resolve()}")
         elif args.command == "coverage":
-            _print_coverage(measure_coverage(args.root, args.questions), args.output)
+            logging.basicConfig(format="%(message)s")
+            logging.getLogger(measure_coverage.__module__).setLevel(logging.INFO)
+            modes = BENCHMARK_MODES if args.retrieval_mode == "all" else (args.retrieval_mode,)
+            revision, dirty = _code_revision()
+            report = measure_coverage(
+                args.root,
+                args.questions,
+                retrieval_modes=modes,
+                embedding_model=args.embedding_model,
+                code_revision=revision,
+                working_tree_dirty=dirty,
+            )
+            _print_coverage(report, args.output)
         elif args.command == "package":
             archive = package(args.root, args.output, args.version)
             print(archive)
@@ -138,22 +162,47 @@ def main() -> int:
     return 0
 
 
-def _print_coverage(report, output: Path | None) -> None:
-    """Print a per-question coverage table and optionally save the JSON report."""
-    print(f"{'question':38} {'expected':>8} {'retrieved':>9} {'cited':>5}  route")
-    for item in report.questions:
-        print(
-            f"{item.id:38} {len(item.expected):>8} {len(item.expected_retrieved):>9} "
-            f"{len(item.expected_cited):>5}  {item.route}"
+def _code_revision() -> tuple[str, bool]:
+    repository = Path(__file__).resolve().parents[2]
+    try:
+        revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=repository, text=True)
+        status = subprocess.check_output(
+            ["git", "status", "--porcelain"], cwd=repository, text=True
         )
-    print(
-        f"expected documents retrieved: {report.expected_retrieved_total}/{report.expected_total}; "
-        f"questions citing an expected document: {report.questions_citing_expected}/"
-        f"{len(report.questions)}"
-    )
+    except (OSError, subprocess.CalledProcessError) as error:
+        raise CurationValidationError(f"could not read benchmark code revision: {error}") from error
+
+    return revision.strip(), bool(status.strip())
+
+
+def _print_coverage(report: CoverageReport, output: Path | None) -> None:
+    for run in report.runs:
+        print(f"{run.retrieval_mode} ({run.run_id})")
+        for cutoff in RETRIEVAL_CUTOFFS:
+            print(
+                f"  Recall@{cutoff}: {_score(run.recall_at[cutoff])}; MRR@{cutoff}: {_score(run.mrr_at[cutoff])}"
+            )
+        print(f"  Pooled top-8 coverage: {run.expected_retrieved_total}/{run.expected_total}")
+        print(
+            f"  Cited recall: {_score(run.cited_recall)}; cited precision: {_score(run.cited_precision)} "
+            f"({run.no_citation_count} without citations)"
+        )
+        print(
+            f"  False refusals: {run.false_refusal_count}/{run.answerable_count}; "
+            f"false answers: {run.false_answer_count}/{run.should_refuse_count}"
+        )
+        print(
+            f"  Latency (seconds): p50 {_score(run.latency_p50_seconds)}; "
+            f"p95 {_score(run.latency_p95_seconds)}"
+        )
     if output is not None:
         output.parent.mkdir(parents=True, exist_ok=True)
         output.write_text(report.model_dump_json(indent=2) + "\n", encoding="utf-8")
+        print(f"Wrote benchmark report to {output}", file=sys.stderr)
+
+
+def _score(value: float | None) -> str:
+    return f"{value:.3f}" if value is not None else "unavailable"
 
 
 if __name__ == "__main__":

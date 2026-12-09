@@ -1,6 +1,6 @@
 .DEFAULT_GOAL := help
 
-.PHONY: help sync check clean backend-env backend-sync backend-start backend-test backend-lint backend-typecheck evaluation-test evaluation-lint evaluation-typecheck corpus-curate corpus-validate corpus-coverage corpus-export corpus-package frontend-sync frontend-start frontend-test frontend-lint frontend-typecheck frontend-build observability-up observability-down observability-status observability-logs
+.PHONY: help sync check clean backend-env backend-sync backend-start backend-test backend-lint backend-typecheck evaluation-test evaluation-lint evaluation-typecheck corpus-curate corpus-fetch corpus-validate corpus-coverage corpus-export corpus-package frontend-sync frontend-start frontend-test frontend-lint frontend-typecheck frontend-build observability-up observability-down observability-status observability-logs
 
 # =============================================================================
 # Help
@@ -31,8 +31,9 @@ help:
 	  '  evaluation-typecheck          Run ty on evaluation code' '' \
 	  'Corpus:' \
 	  '  corpus-curate                 Download selected sources and build the local corpus' \
+	  '  corpus-fetch [VERSION=x]      Download and verify a full corpus release (default: 0.1.0)' \
 	  '  corpus-validate               Validate the local corpus build offline' \
-	  '  corpus-coverage               Report representative-question coverage of the build' \
+	  '  corpus-coverage               Benchmark a build (COVERAGE_MODE=lexical|semantic|hybrid|all)' \
 	  '  corpus-export                 Write the build as a runtime corpus for CORPUS_PATH' \
 	  '  corpus-package VERSION=x      Write full and runtime archives for an approved corpus build' '' \
 	  'Observability:' \
@@ -130,17 +131,61 @@ evaluation-typecheck:
 
 CORPUS_BUILD ?= corpus/local/corpus
 CORPUS_RELEASE ?= corpus/local/release
+COVERAGE_MODE ?= lexical
+COVERAGE_OUTPUT ?= corpus/local/coverage.json
 CORPUS_CLI = uv run --all-packages python backend/scripts/corpus.py
 
 corpus-curate:
 	$(CORPUS_CLI) curate corpus/sources.json $(CORPUS_BUILD) --overwrite
+
+corpus-fetch: export CORPUS_FETCH_VERSION = $(if $(filter command line,$(origin VERSION)),$(VERSION),0.1.0)
+corpus-fetch:
+	@set -eu; \
+	version="$$CORPUS_FETCH_VERSION"; \
+	case "$$version" in \
+	  ''|[!a-zA-Z0-9]*|*[!a-zA-Z0-9._-]*|*-[rR][uU][nN][tT][iI][mM][eE]) \
+	    printf '%s\n' 'Invalid corpus release VERSION (for example, 0.1.0).' >&2; exit 2 ;; \
+	esac; \
+	root="e3sm-corpus-$$version"; \
+	destination="corpus/local/$$root"; \
+	if [ -e "$$destination" ] || [ -L "$$destination" ]; then \
+	  printf 'Corpus destination already exists: %s\n' "$$destination" >&2; exit 1; \
+	fi; \
+	mkdir -p corpus/local; \
+	stage=$$(mktemp -d corpus/local/.fetch.XXXXXX); \
+	trap 'rm -rf "$$stage"' EXIT; \
+	trap 'exit 1' HUP INT TERM; \
+	url="https://github.com/E3SM-Project/e3sm-ai-platform/releases/download/corpus-v$$version"; \
+	archive="e3sm-docs-corpus-$$version.tar.gz"; \
+	for asset in "$$archive" "$$archive.sha256"; do \
+	  curl --fail --silent --show-error --location --retry 2 --max-time 60 \
+	    "$$url/$$asset" -o "$$stage/$$asset"; \
+	done; \
+	if ! digest=$$(awk -v name="$$archive" \
+	  'NR == 1 && NF == 2 && $$2 == name && length($$1) == 64 && $$1 !~ /[^[:xdigit:]]/ { digest = $$1 } END { if (NR != 1 || !digest) exit 1; print digest }' \
+	  "$$stage/$$archive.sha256"); then \
+	  printf 'Invalid checksum file for %s\n' "$$archive" >&2; exit 1; \
+	fi; \
+	printf '%s  %s\n' "$$digest" "$$stage/$$archive" | shasum -a 256 -c -; \
+	tar -xzf "$$stage/$$archive" -C "$$stage"; \
+	if [ -L "$$stage/$$root" ] || [ ! -f "$$stage/$$root/acquisition.json" ] || \
+	   [ ! -f "$$stage/$$root/captured/snapshot.json" ]; then \
+	  printf 'Expected a full corpus build in %s\n' "$$root" >&2; exit 1; \
+	fi; \
+	mv -n "$$stage/$$root" corpus/local/; \
+	if [ -d "$$stage/$$root" ]; then \
+	  printf 'Corpus destination already exists: %s\n' "$$destination" >&2; exit 1; \
+	fi; \
+	printf 'make corpus-coverage CORPUS_BUILD=%s COVERAGE_MODE=lexical\n' "$$destination"
 
 corpus-validate:
 	$(CORPUS_CLI) validate-sources corpus/sources.json
 	$(CORPUS_CLI) verify-build $(CORPUS_BUILD) --scope corpus/sources.json
 
 corpus-coverage:
-	$(CORPUS_CLI) coverage $(CORPUS_BUILD) corpus/questions.json --output corpus/local/coverage.json
+	$(CORPUS_CLI) coverage "$(CORPUS_BUILD)" corpus/questions.json \
+	  --retrieval-mode "$(COVERAGE_MODE)" --output "$(COVERAGE_OUTPUT)" \
+	  $(if $(COVERAGE_EMBEDDING_MODEL),--embedding-model "$(COVERAGE_EMBEDDING_MODEL)")
 
 corpus-export:
 	$(CORPUS_CLI) export $(CORPUS_BUILD) corpus/local/runtime-corpus.json

@@ -1,78 +1,131 @@
 # Scoring guide
 
-These definitions score retrieval and answer changes against a baseline.
-`make corpus-coverage` reports only top-8 retrieval and citation today.
-Scorer implementation and baseline runs are tracked in [#42](https://github.com/E3SM-Project/e3sm-ai-platform/issues/42).
+1. **Did we retrieve the right evidence?** Measure whether the required sources
+   appeared near the top of the search results.
+2. **Did the answer stay grounded?** Check which sources it cited and whether
+   those sources actually support its claims.
+3. **Did it answer correctly and completely?** Check whether the answer covers
+   the required steps, caveats, and version constraints.
 
-For the response-contract test suite, see the [evaluation contract](../README.md).
+**Product guardrails:** Does the assistant answer when it should and decline
+when it should? How long does it take, and what does it cost?
 
-Question sets, both in [`corpus/questions.json`](../../corpus/questions.json)
-(method in [1-synthetic-questions.md](1-synthetic-questions.md)):
+**Baseline ([#42]):** Compare lexical, semantic, and hybrid retrieval with the
+same questions, corpus snapshot, chunking, and deterministic generator.
+`make corpus-coverage` reports retrieval and citation scores, false refusals,
+false answers, and query latency.
 
-- **Answerable:** the 80 questions with `should_refuse` false.
-- **Should refuse:** the 20 questions with `should_refuse` true.
+**Finalists ([#38]):** Judge claim-level groundedness and answer correctness
+and completeness. Report cost only for paid-model runs. The separate
+[response-contract suite](../README.md) checks API behavior, not answer quality.
 
-## Metrics
+## Question set
 
-Score each question, then average across questions unless noted.
+[`corpus/questions.json`](../../corpus/questions.json) contains 80 answerable
+questions (`should_refuse: false`) and 20 questions the assistant should refuse
+(`should_refuse: true`). See [how the questions were built](1-synthetic-questions.md).
 
-| Metric | Definition | Set | LLM judge? |
-| --- | --- | --- | --- |
-| Recall@k | Share of expected documents in the top k | Answerable | No |
-| MRR@k | 1 ÷ rank of the first expected document; 0 if none in the top k | Answerable | No |
-| Cited recall | Share of expected documents cited | Answerable | No |
-| Cited precision | Share of cited documents listed as expected or optional | Answerable | No |
-| False refusal | Share of questions refused | Answerable | No |
-| False answer | Share of questions answered | Should refuse | No |
-| Latency | Median and p95 seconds per question | Both | No |
-| Groundedness | Share of claims supported by cited evidence | Answerable | Yes |
-| Answer quality | Match to a reference answer; measured once #38 provides them | Answerable | Yes |
-| Cost | Total tokens × price | Both | No |
+- `expected_documents` lists required sources. They count toward retrieval and
+  citation recall.
+- `optional_documents` lists other acceptable sources. They count toward cited
+  precision, but omitting them does not lower recall or MRR.
 
-Terms:
+Unless noted, compute each score per question and average across eligible
+questions.
 
-- **k:** how many top-ranked chunks count as retrieved. Report k = 4 (the
-  default `top_k`, the chunks the answer can cite) and k = 8 (the candidate
-  set).
-- **Expected document:** a required source listed in `expected_documents`.
-- **Optional document:** a source listed in `optional_documents`. Omission
-  does not affect recall or rank; citation counts toward precision. The
-  coverage report lists valid citations in `accepted_cited`.
-- **Top k / rank:** a document is in the top k if any of its chunks is; its
-  rank is its best chunk's rank.
-- **Recall@k:** what share of expected documents retrieval finds. With 3
-  expected documents and 2 in the top 8, Recall@8 is 0.67.
-- **MRR@k (mean reciprocal rank):** how high the first expected document
-  ranks. Rank 1 scores 1, rank 2 scores 0.5, rank 4 scores 0.25, and none in
-  the top k scores 0.
-- **Groundedness:** whether every claim in the answer is supported by the
-  cited evidence. An answer can be grounded but still wrong if the evidence
-  is wrong.
-- **LLM judge:** a language model that grades answers. Results vary between
-  runs and cost money.
-- **p50 / p95:** the median, and the value 95% of questions finish within.
+## 1. Did we retrieve the right evidence?
 
-Also report the pooled count of expected documents in the top 8 (for example,
-17/81) for comparison with #21.
+Score answerable questions only. Neither metric needs an LLM judge.
 
-## Guidelines
+| Metric | How to score it |
+| --- | --- |
+| **Recall@k** | Divide the number of distinct required documents found in the top `k` by the number required. If 2 of 3 are in the top 8, Recall@8 is 0.67. |
+| **MRR@k** (mean reciprocal rank) | For each question, divide 1 by the rank of the first required document. A first match at rank 4 scores 0.25. No match in the top `k` scores 0. Average these scores across questions. |
 
-1. Use the same question sets and corpus snapshot for every run; rerun the
-   baseline if either changes.
-2. Change one setting per run, starting from the best run so far.
-3. Keep a change only if recall or MRR clearly improves and refusal
-   metrics do not get worse. A one- or two-question difference is noise.
-   Confirm winners on the #38 expert questions before changing defaults.
-4. Run LLM-judged metrics on finalist runs only.
-5. Save per-question results and run metadata: corpus snapshot hash, commit,
-   retrieval mode, k, reranker, and model.
+Report both metrics at `k = 4` and `k = 8`. These are cutoffs on the **raw ranked
+chunks**, not the evidence accepted for the answer. Take the top `k` before
+counting documents. Repeated chunks from one document count once for recall,
+but still occupy their original positions for rank. Empty results score zero.
 
-## Results
+Also report pooled top-8 coverage (for example, 17 of 81 required document
+matches across all questions) for comparison with [#21]. This is not the
+average per-question Recall@8.
 
-One row per run. Each run changes one setting from its base run.
+## 2. Did the answer stay grounded?
 
-| Run | Based on | Change | Recall@4 | Recall@8 | MRR@8 | Cited recall | False refusal | False answer | Latency p50 | Keep? |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| B1 | — | Lexical (default) | | | | | | | | Baseline |
-| B2 | B1 | Semantic | | | | | | | | |
-| B3 | B1 | Hybrid | | | | | | | | |
+| Metric | How to score it | LLM judge? |
+| --- | --- | --- |
+| **Cited recall** | Of the required documents, what share did the response cite? No citations scores 0. | No |
+| **Cited precision** | Of the distinct documents cited, what share were required or optional? If none were cited, mark precision unavailable and report the number of answerable questions with no citations. | No |
+| **Groundedness** | Of the factual claims in an answer, what share are supported by the cited excerpts? Do not use uncited search results to give credit. | Yes, finalists only |
+
+Score citation overlap on answerable questions using the citations actually
+returned. It tells you whether the assistant cited the labeled sources, not
+whether those sources support its claims. Judge groundedness on answers with
+factual claims, not on refusals; a factual claim without cited support does
+not get credit.
+
+## 3. Did it answer correctly and completely?
+
+**Answer correctness and completeness:** On finalist runs, use an LLM judge
+with an expert reference or rubric. Judge answers to answerable questions,
+not refusals. An answer can be fully supported by its citations and still
+leave out a required step. Before using judge scores to select a winner, check
+agreement with expert ratings on held-out examples.
+
+## Product guardrails
+
+Report these separately from answer quality. None needs an LLM judge.
+
+| Metric | How to score it |
+| --- | --- |
+| **False refusal rate** | Among answerable questions, how often was `insufficient_evidence` true? |
+| **False answer rate** | Among should-refuse questions, how often was `insufficient_evidence` false? |
+| **Latency** | Report p50 (median) and nearest-rank p95 query time in seconds across both sets. Exclude setup and judging time. |
+| **Cost** | When using a paid model, multiply input and output tokens by their respective rates across both sets. Report missing usage as unavailable and keep judge spend separate from answer generation spend. |
+
+## Compare runs
+
+1. Keep the question set and corpus snapshot fixed; rerun the baseline if
+   either changes. Change one setting per run.
+2. Look for clear gains in recall or MRR without worse refusal rates. Inspect
+   the failures: a one- or two-question difference is not enough on its own.
+   Confirm finalists on the expert questions in [#38] before changing defaults.
+3. Follow the [experiments guide](4-running-experiments.md) to save results and
+   review failures.
+
+## Baseline results
+
+Runs used the full [`corpus-v0.1.0` release][release], the same 100 synthetic
+questions, and code revision `8033b92`. Dense modes used
+[`BAAI/bge-small-en-v1.5` at `5c38ec7`][model]; latency was measured on an Apple
+M2. Full results are in the local `corpus/local/benchmarks/issue-42.json` report.
+
+| Run | Retrieval | Recall@4 | Recall@8 | MRR@8 | Cited recall | False refusals | False answers | Latency p50 / p95 (s) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| B1 | Lexical (default) | 0.567 | 0.652 | 0.484 | 0.567 | 6/80 | 18/20 | 1.244 / 1.795 |
+| B2 | Semantic | 0.665 | 0.758 | 0.637 | 0.615 | 6/80 | 17/20 | 1.687 / 2.566 |
+| B3 | Hybrid | 0.685 | 0.765 | 0.617 | 0.654 | 6/80 | 18/20 | 1.567 / 2.823 |
+
+Hybrid had the highest mean Recall@8; semantic ranked the first required source
+highest and found the most required documents in total (78/109 vs. 76/109 for
+hybrid and 65/109 for lexical). Leave defaults unchanged: all modes answered at
+least 17 of the 20 questions they should have refused.
+
+### Lexical failure review
+
+- **34/80 answerable questions** missed at least one required document in the
+  top 8. Compare misses across modes to see which a semantic or hybrid mode
+  recovers without hurting other cases.
+- **5/80 answerable questions** found all required documents in the top 8 but
+  did not cite them all. Check evidence acceptance and the four-chunk answer
+  limit separately from retrieval.
+- **18/20 should-refuse questions** got an answer. Inspect which related but
+  insufficient excerpts passed evidence acceptance, then test stricter gates
+  against both false answer and false refusal rates.
+
+[#21]: https://github.com/E3SM-Project/e3sm-ai-platform/issues/21
+[#38]: https://github.com/E3SM-Project/e3sm-ai-platform/issues/38
+[#42]: https://github.com/E3SM-Project/e3sm-ai-platform/issues/42
+[release]: https://github.com/E3SM-Project/e3sm-ai-platform/releases/tag/corpus-v0.1.0
+[model]: https://huggingface.co/BAAI/bge-small-en-v1.5/tree/5c38ec7c405ec4b44b94cc5a9bb96e735b38267a
