@@ -1,6 +1,6 @@
-# Using ALCF Inference Service with E3SM Compass
+# Using ALCF Inference Service with E3SM Assist
 
-The [ALCF Inference Service](https://docs.alcf.anl.gov/services/inference-endpoints/) speaks the standard OpenAI chat completions API and works out of the box with E3SM Compass using the `openai_compatible` backend.
+The [ALCF Inference Service](https://docs.alcf.anl.gov/services/inference-endpoints/) speaks the standard OpenAI chat completions API and works out of the box with E3SM Assist using the `openai_compatible` backend.
 
 > [!IMPORTANT]
 > **This is not a free or public service: an active [ALCF user account](https://accounts.alcf.anl.gov/), an authorized ALCF project allocation, and Globus authentication are required to access these endpoints.**
@@ -40,7 +40,7 @@ OPENAI_COMPATIBLE_MODEL=openai/gpt-oss-120b
 OPENAI_COMPATIBLE_API_KEY=<paste-your-alcf-access-token>
 ```
 
-### Step 4: Start E3SM Compass
+### Step 4: Start E3SM Assist
 
 Start the backend API in one terminal:
 
@@ -84,7 +84,7 @@ As of **2026-11-10**, the following models were listed on the primary ALCF vLLM 
 - `arcee-ai/Trinity-Large-Thinking-W4A16`, `AstroMLab/AstroSage-70B-20251009`
 - `argonne/AuroraGPT-DPO-UFB-0225`, `argonne/AuroraGPT-IT-v4-0125`, `argonne/AuroraGPT-KTO-UFB-0325`, `argonne/AuroraGPT-Tulu3-SFT-0125`
 
-### Local E3SM Compass Query Results (2026-11-10)
+### Local E3SM Assist Query Results (2026-11-10)
 
 Tested locally through `POST /query` on representative curated E3SM questions (*"How do I choose an E3SM compset?"* and *"How do I configure EAMxx YAML diagnostics output?"*):
 

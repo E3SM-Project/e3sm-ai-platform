@@ -12,6 +12,8 @@ prototype, focused on E3SM Assist.
 
 - [Setup](dev/setup.md): install dependencies, configure local services, and
   run validation commands.
+- [ALCF Inference Service](dev/alcf-inference.md): authenticate with Globus and
+  configure the ALCF Inference Service via `openai_compatible`.
 - [Architecture](dev/architecture.md): current backend, frontend, retrieval,
   routing, generation, and extension boundaries.
 - [Observability](dev/observability.md): observability guidance and local
