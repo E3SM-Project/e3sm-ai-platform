@@ -24,6 +24,9 @@ Files to review:
 - **Captured documents:** `corpus/local/corpus/captured/content/<id>.md`.
 - **Raw license files:** `corpus/local/corpus/raw/<source>/<revision>/`.
 - **Questions:** [`corpus/questions.json`](../../corpus/questions.json).
+- **Refresh candidates:** `changes.md` and `changes.json` from the
+  [refresh workflow](refresh.md) list every document that differs from the
+  previous release and which ones need a second look.
 
 ## 2. Selection
 

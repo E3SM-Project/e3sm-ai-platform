@@ -123,6 +123,9 @@ See [Architecture](docs/dev/architecture.md) for routing, ingestion, retrieval s
 | Start the web client                                                 | `make frontend-start`                                                |
 | Remove generated builds, retrieval data, caches, and Python bytecode | `make clean`                                                         |
 | Build the local corpus from `corpus/sources.json` (uses the network) | `make corpus-curate`                                                 |
+| Rebuild the local corpus reusing unchanged files from an earlier build | `make corpus-curate CACHE_FROM=<dir>`                               |
+| Report upstream updates per source refresh policy (uses the network) | `make corpus-check-updates`                                          |
+| Compare a baseline build with the local build and write `changes.json` | `make corpus-diff BASELINE=<dir>`                                   |
 | Validate the local corpus build offline                              | `make corpus-validate`                                               |
 | Report representative-question coverage of the local corpus          | `make corpus-coverage`                                               |
 | Record review approval on the verified local corpus build            | `make corpus-approve`                                                |

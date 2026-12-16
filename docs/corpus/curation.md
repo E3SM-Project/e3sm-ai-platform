@@ -22,6 +22,7 @@ Run from the repository root.
 | 5. Package | `make corpus-package VERSION=<label>` | Writes deterministic full and runtime archives with separate SHA-256 files for an approved build. Never uploads. |
 | 6. Verify | `make corpus-verify-release VERSION=<label>` | Checks the archives and checksums offline as a consumer would and writes `release-manifest.json`. |
 | 7. Publish | [Release workflow](release.md) | Builds a candidate in GitHub Actions and publishes it as `corpus-v<label>` after reviewer approval. |
+| 8. Refresh | [Refresh workflow](refresh.md) | A scheduled check proposes new pins per source policy, rebuilds with `CACHE_FROM`, and opens a pull request with `changes.json`. |
 
 The full archive (`e3sm-docs-corpus-<label>.tar.gz`) contains raw files and captured
 content and passes build validation after unpacking. The `-runtime.tar.gz`
@@ -40,15 +41,18 @@ subcommands, including `capture` and `refresh` for hand-prepared manifests.
 
 ## Source scope format
 
-`sources.json` (`manifest_version` 2) sets a shared `request_interval_seconds`
+`sources.json` (`manifest_version` 3) sets a shared `request_interval_seconds`
 and lists sources. Each source is one GitHub repository at one pinned commit:
 
 | Field | Meaning |
 | --- | --- |
 | `id`, `identity`, `owner`, `repository_url`, `canonical_url` | Source identity; `canonical_url` is optional. |
+| `maintainer` | Who reviews refreshes of this source for the corpus, such as a GitHub handle. `owner` names the upstream project. |
 | `revision` | Full 40-character commit SHA; branch and tag names are rejected. Use a separate source for another revision. |
 | `release` | Human-readable version label, such as `v3.1.0`. |
 | `redistribution` | Terms recorded on every captured document. |
+| `refresh` | How the [refresh check](refresh.md) finds the next revision: `track` (`release`, `branch`, `submodule`, or `pinned`) and `cadence` (`monthly`, `quarterly`, or `manual`). |
+| `retention` | `replace` sources leave the corpus when a newer revision is adopted; `retain` sources are kept older versions with a `reason` and optional `review_by` date. |
 | `include`, `exclude` | Optional glob patterns, such as `docs/**/*.md`; `**` spans folders. |
 | `documents` | Explicit files: `id`, `path`, and optional `role`, `lines`, `notes`. |
 | `license_url` | Only when the source has no `license` document. |

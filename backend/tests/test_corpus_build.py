@@ -52,17 +52,20 @@ def _blob_ids(files, raw):
 def _scope(tmp_path, *, repository="https://github.com/example/docs"):
     """Write a one-source scope selecting Markdown, RST, and a license companion."""
     scope = {
-        "manifest_version": 2,
+        "manifest_version": 3,
         "request_interval_seconds": 2,
         "sources": [
             {
                 "id": "docs",
                 "identity": "Example docs",
                 "owner": "Example owner",
+                "maintainer": "@reviewer",
                 "repository_url": repository,
                 "revision": REVISION,
                 "release": "1.0",
                 "redistribution": "BSD-3-Clause",
+                "refresh": {"track": "release", "cadence": "quarterly"},
+                "retention": {"policy": "replace"},
                 "documents": [
                     {"id": "guide", "path": "README.md"},
                     {"id": "run", "path": "docs/run.rst", "notes": "Test caveat."},
