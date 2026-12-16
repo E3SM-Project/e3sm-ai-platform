@@ -17,10 +17,12 @@ Run from the repository root.
 | 1. Curate | `make corpus-curate` | Downloads every selected file at its pinned revision and builds `corpus/local/corpus/`. Set `GITHUB_TOKEN` to avoid GitHub API rate limits. |
 | 2. Validate | `make corpus-validate` | Rechecks the scope and the build offline, and fails if the build is out of date with `sources.json`. |
 | 3. Coverage | `make corpus-coverage` | Reports which expected documents each [representative question](../../corpus/questions.json) retrieves and cites. |
-| 4. Review | [Review checklist](review.md) | An authorized reviewer sets `approved` in `captured/review.json`. Curation never approves. |
+| 4. Review | [Review checklist](review.md) | An authorized reviewer records `approved` in `captured/review.json` with `make corpus-approve`. Curation never approves. |
 | 5. Package | `make corpus-package VERSION=<label>` | Writes deterministic full and runtime archives with separate SHA-256 files for an approved build. Never uploads. |
+| 6. Verify | `make corpus-verify-release VERSION=<label>` | Checks the archives and checksums offline as a consumer would and writes `release-manifest.json`. |
+| 7. Publish | [Release workflow](release.md) | Builds a candidate in GitHub Actions and publishes it as `corpus-v<label>` after reviewer approval. |
 
-The full archive (`e3sm-corpus-<label>.tar.gz`) contains raw files and captured
+The full archive (`e3sm-docs-corpus-<label>.tar.gz`) contains raw files and captured
 content and passes build validation after unpacking. The `-runtime.tar.gz`
 companion contains `runtime-corpus.json` for `CORPUS_PATH` and the acquired
 upstream license files under `licenses/upstream/`, but no raw content files.
