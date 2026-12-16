@@ -7,10 +7,12 @@ captures and validates the result with
 :mod:`e3sm_ai_platform.knowledge.curation`. Upstream text is kept verbatim:
 Markdown files are used as-is and other formats are fenced under a provenance
 header, so fidelity is checked mechanically. Documents with the ``license`` role
-are kept as raw companions, not captured as content. :func:`export_runtime_corpus`
-writes a build in the runtime JSON-array format, and :func:`package` turns an
-approved build into deterministic full and runtime archives with checksums;
-neither uploads anything.
+are kept as raw companions, not captured as content. :func:`approve` records a
+reviewer's decision on a build whose hashes match the ones they reviewed.
+:func:`export_runtime_corpus` writes a build in the runtime JSON-array format,
+:func:`package` turns an approved build into deterministic full and runtime
+archives with checksums, and :func:`verify_release` checks those archives the way
+a consumer would; none of them uploads anything.
 
 Build layout::
 
@@ -33,6 +35,7 @@ import os
 import re
 import shutil
 import tarfile
+import tempfile
 import time
 from collections.abc import Callable
 from pathlib import Path, PurePosixPath
@@ -42,6 +45,7 @@ import httpx
 from pydantic import BaseModel, ConfigDict, Field
 
 from e3sm_ai_platform.domain.models import CorpusEntry
+from e3sm_ai_platform.knowledge.corpus import corpus_snapshot_id, load_corpus
 from e3sm_ai_platform.knowledge.curation import (
     SCHEMA_VERSION,
     AcquisitionSource,
@@ -63,6 +67,8 @@ from e3sm_ai_platform.knowledge.curation import (
 Fetcher = Callable[[str], bytes]
 FileLister = Callable[[AcquisitionSource], dict[str, str]]
 
+RELEASE_PREFIX = "e3sm-docs-corpus"
+_VERSION_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*")
 _NCO_MANUAL_URL = (
     "https://github.com/nco/nco/blob/b0de4bb1a14d085bbba811a95435919501a974f2/doc/nco.texi"
 )
@@ -117,6 +123,32 @@ class AcquisitionRecord(BaseModel):
     scope_sha256: str
     documents: list[AcquiredDocument]
     unresolved_includes: list[str] = Field(default_factory=list)
+
+
+class ReleaseArchive(BaseModel):
+    """Name and checksum of one packaged release archive."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str
+    sha256: str
+    byte_length: int
+
+
+class ReleaseManifest(BaseModel):
+    """What a verified release contains, for release notes and downstream pins."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    version: str
+    tag: str
+    full_archive: ReleaseArchive
+    runtime_archive: ReleaseArchive
+    snapshot_sha256: str
+    acquisition_sha256: str
+    runtime_snapshot_id: str
+    document_count: int
+    source_ids: list[str]
 
 
 def curate(
@@ -203,6 +235,70 @@ def curate(
         partial.rename(root)
 
     return snapshot
+
+
+def approve(
+    root: Path | str,
+    *,
+    snapshot_sha256: str | None = None,
+    acquisition_sha256: str | None = None,
+) -> ReviewArtifact:
+    """Record approval on a verified build whose hashes match the reviewed ones.
+
+    The review covers the exact build it was recorded on, so the build must
+    verify before and after approval, and the expected hashes let a publisher
+    refuse a build that differs from the candidate a reviewer looked at.
+
+    Parameters
+    ----------
+    root : Path or str
+        Build directory written by :func:`curate`.
+    snapshot_sha256 : str, optional
+        Expected ``snapshot_sha256`` from the reviewed ``review.json``.
+    acquisition_sha256 : str, optional
+        Expected ``acquisition_sha256`` from the reviewed ``review.json``.
+
+    Returns
+    -------
+    ReviewArtifact
+        The approved review as written.
+
+    Raises
+    ------
+    CurationValidationError
+        If the build fails verification, or an expected hash does not match.
+    """
+    root = Path(root)
+    failures = verify_build(root)
+    if failures:
+        raise CurationValidationError("; ".join(failures))
+    path = root / "captured" / "review.json"
+    review = ReviewArtifact.model_validate_json(path.read_bytes())
+    expected = {
+        "snapshot_sha256": (snapshot_sha256, review.snapshot_sha256),
+        "acquisition_sha256": (acquisition_sha256, review.acquisition_sha256),
+    }
+    mismatched = [
+        name
+        for name, (wanted, actual) in expected.items()
+        if wanted is not None and wanted != actual
+    ]
+    if mismatched:
+        raise CurationValidationError(
+            f"build does not match the reviewed candidate: {', '.join(mismatched)} differ"
+        )
+
+    review.approved = True
+    path.write_text(
+        json.dumps(review.model_dump(mode="json"), indent=2, sort_keys=True) + "\n",
+        encoding="utf-8",
+        newline="\n",
+    )
+    failures = verify_build(root, require_approved=True)
+    if failures:
+        raise CurationValidationError("; ".join(failures))
+
+    return review
 
 
 def validate_approved_capture(root: Path | str) -> list[str]:
@@ -373,7 +469,7 @@ def package(root: Path | str, output_dir: Path | str, version: str) -> Path:
     root : Path or str
         Build directory written by :func:`curate`.
     output_dir : Path or str
-        Directory for ``e3sm-corpus-<version>.tar.gz``, its ``-runtime``
+        Directory for ``e3sm-docs-corpus-<version>.tar.gz``, its ``-runtime``
         companion, and their ``.sha256`` files.
     version : str
         Release label; letters, digits, ``.``, ``_``, and ``-`` only.
@@ -391,10 +487,7 @@ def package(root: Path | str, output_dir: Path | str, version: str) -> Path:
         not approved, or the captured NCO manual is outside the approved scope.
     """
     root = Path(root)
-    if version.lower().endswith("-runtime") or not re.fullmatch(
-        r"[A-Za-z0-9][A-Za-z0-9_.-]*", version
-    ):
-        raise CurationValidationError(f"unsafe package version: {version!r}")
+    name = _release_name(version)
     failures = verify_build(root, require_approved=True)
     if failures:
         raise CurationValidationError("; ".join(failures))
@@ -414,7 +507,6 @@ def package(root: Path | str, output_dir: Path | str, version: str) -> Path:
         if not document.captured
     }
     runtime = _runtime_json(runtime_entries(root))
-    name = f"e3sm-corpus-{version}"
     output = Path(output_dir)
     archive = _write_archive(output, name, {**members, **notices})
     _write_archive(
@@ -422,6 +514,122 @@ def package(root: Path | str, output_dir: Path | str, version: str) -> Path:
     )
 
     return archive
+
+
+def verify_release(output_dir: Path | str, version: str) -> ReleaseManifest:
+    """Check packaged archives the way a consumer would and describe the release.
+
+    Verifies each ``.sha256`` file against its archive, unpacks both archives
+    into a temporary directory, requires the full archive to pass approved
+    build verification, and requires the runtime archive to contain exactly the
+    runtime JSON, upstream license files, and NCO notices derived from the full
+    archive. Nothing is downloaded or uploaded.
+
+    Parameters
+    ----------
+    output_dir : Path or str
+        Directory written by :func:`package`.
+    version : str
+        Release label passed to :func:`package`.
+
+    Returns
+    -------
+    ReleaseManifest
+        Archive names and checksums, the reviewed build hashes, the runtime
+        corpus ``snapshot_id`` reported by ``/health``, and document counts.
+
+    Raises
+    ------
+    CurationValidationError
+        If an archive or checksum is missing or wrong, the unpacked full build
+        fails approved verification, or the runtime archive differs from the
+        full archive's content.
+    """
+    output = Path(output_dir)
+    name = _release_name(version)
+    archives = {
+        kind: _checked_archive(output / f"{name}{suffix}.tar.gz")
+        for kind, suffix in (("full", ""), ("runtime", "-runtime"))
+    }
+    with tempfile.TemporaryDirectory() as scratch:
+        unpacked = Path(scratch)
+        for kind, archive in archives.items():
+            with tarfile.open(output / archive.name) as bundle:
+                members = bundle.getnames()
+                prefix = f"{name}-runtime" if kind == "runtime" else name
+                if any(not member.startswith(f"{prefix}/") for member in members):
+                    raise CurationValidationError(f"{archive.name} has members outside {prefix}/")
+                bundle.extractall(unpacked, filter="data")
+        full_root = unpacked / name
+        runtime_root = unpacked / f"{name}-runtime"
+        failures = verify_build(full_root, require_approved=True)
+        if failures:
+            raise CurationValidationError("; ".join(failures))
+        review = ReviewArtifact.model_validate_json(
+            (full_root / "captured" / "review.json").read_bytes()
+        )
+        record = AcquisitionRecord.model_validate_json(
+            (full_root / "acquisition.json").read_bytes()
+        )
+        entries = runtime_entries(full_root)
+        runtime_path = runtime_root / "runtime-corpus.json"
+        if not runtime_path.is_file():
+            raise CurationValidationError(f"{archives['runtime'].name} has no runtime-corpus.json")
+        if runtime_path.read_bytes() != _runtime_json(entries):
+            raise CurationValidationError("runtime corpus does not match the full archive")
+        loaded = load_corpus(runtime_path)
+        if not loaded:
+            raise CurationValidationError("runtime corpus is empty")
+        expected = {
+            f"licenses/upstream/{PurePosixPath(document.raw_path).relative_to('raw')}"
+            for document in record.documents
+            if not document.captured
+        } | set(_nco_release_files(record))
+        present = {
+            path.relative_to(runtime_root).as_posix()
+            for path in runtime_root.rglob("*")
+            if path.is_file()
+        } - {"runtime-corpus.json"}
+        if present != expected:
+            raise CurationValidationError(
+                "runtime archive license files differ from the full archive: "
+                f"missing {sorted(expected - present)}, unexpected {sorted(present - expected)}"
+            )
+
+    return ReleaseManifest(
+        version=version,
+        tag=f"corpus-v{version}",
+        full_archive=archives["full"],
+        runtime_archive=archives["runtime"],
+        snapshot_sha256=review.snapshot_sha256,
+        acquisition_sha256=review.acquisition_sha256 or "",
+        runtime_snapshot_id=corpus_snapshot_id(loaded),
+        document_count=len(loaded),
+        source_ids=sorted({entry.component for entry in loaded}),
+    )
+
+
+def _release_name(version: str) -> str:
+    """Return the archive prefix for a version, rejecting unsafe labels."""
+    if version.lower().endswith("-runtime") or not _VERSION_RE.fullmatch(version):
+        raise CurationValidationError(f"unsafe package version: {version!r}")
+
+    return f"{RELEASE_PREFIX}-{version}"
+
+
+def _checked_archive(path: Path) -> ReleaseArchive:
+    """Return an archive's checksum after confirming its ``.sha256`` file matches."""
+    checksum_path = path.with_name(f"{path.name}.sha256")
+    try:
+        data = path.read_bytes()
+        checksum_line = checksum_path.read_text(encoding="utf-8")
+    except OSError as error:
+        raise CurationValidationError(f"missing release file: {error.filename}") from error
+    digest = _sha256(data)
+    if checksum_line != f"{digest}  {path.name}\n":
+        raise CurationValidationError(f"checksum mismatch for {path.name}")
+
+    return ReleaseArchive(name=path.name, sha256=digest, byte_length=len(data))
 
 
 def _check_acquisition_review(

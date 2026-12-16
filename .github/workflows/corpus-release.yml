@@ -1,0 +1,228 @@
+name: Corpus release
+
+# Build a corpus candidate from one commit on main, hold it for an authorized
+# reviewer, then publish that exact candidate as a corpus-only GitHub release.
+# Nothing is rebuilt after approval. See docs/corpus/release.md.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Corpus version to publish as tag corpus-v<version>, e.g. 0.2.0"
+        required: true
+        type: string
+      commit:
+        description: "Full 40-character commit SHA on main to build from"
+        required: true
+        type: string
+      tracking_issue:
+        description: "Issue number to record the release in (optional)"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: corpus-release
+  cancel-in-progress: false
+
+env:
+  VERSION: ${{ inputs.version }}
+  COMMIT: ${{ inputs.commit }}
+  TAG: corpus-v${{ inputs.version }}
+  TRACKING_ISSUE: ${{ inputs.tracking_issue }}
+
+jobs:
+  candidate:
+    name: Build candidate
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    outputs:
+      snapshot_sha256: ${{ steps.hashes.outputs.snapshot_sha256 }}
+      acquisition_sha256: ${{ steps.hashes.outputs.acquisition_sha256 }}
+    steps:
+      - name: Check inputs
+        run: |
+          [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "commit must be a full lowercase SHA"; exit 1; }
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9.-]+)?$ ]] || { echo "version must look like 0.2.0"; exit 1; }
+          [[ -z "$TRACKING_ISSUE" || "$TRACKING_ISSUE" =~ ^[0-9]+$ ]] || { echo "tracking_issue must be a number"; exit 1; }
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.commit }}
+          fetch-depth: 0
+      - name: Require a commit on main and an unused tag
+        run: |
+          git fetch --quiet origin main
+          git merge-base --is-ancestor "$COMMIT" origin/main || { echo "$COMMIT is not on main"; exit 1; }
+          if git ls-remote --exit-code --tags origin "refs/tags/$TAG" > /dev/null; then
+            echo "tag $TAG already exists; published corpus releases are never replaced"; exit 1
+          fi
+      - uses: astral-sh/setup-uv@v5
+        with:
+          version: "latest"
+          python-version: "3.13"
+          enable-cache: true
+      - run: uv sync --all-packages --all-groups
+      - name: Curate from pinned sources
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: make corpus-curate
+      - run: make corpus-validate
+      - run: make corpus-coverage
+      - name: Record candidate hashes
+        id: hashes
+        run: |
+          review=corpus/local/corpus/captured/review.json
+          snapshot=$(jq -r .snapshot_sha256 "$review")
+          acquisition=$(jq -r .acquisition_sha256 "$review")
+          [[ -n "$snapshot" && -n "$acquisition" && "$acquisition" != null ]] || { echo "review.json lacks hashes"; exit 1; }
+          echo "snapshot_sha256=$snapshot" >> "$GITHUB_OUTPUT"
+          echo "acquisition_sha256=$acquisition" >> "$GITHUB_OUTPUT"
+          jq -n --arg version "$VERSION" --arg tag "$TAG" --arg commit "$COMMIT" \
+            --arg snapshot "$snapshot" --arg acquisition "$acquisition" \
+            --arg run "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+            '{version: $version, tag: $tag, commit: $commit, snapshot_sha256: $snapshot, acquisition_sha256: $acquisition, workflow_run: $run}' \
+            > corpus/local/candidate.json
+          coverage=corpus/local/coverage.json
+          {
+            echo "## Corpus candidate $TAG"
+            echo
+            echo "- Commit: \`$COMMIT\`"
+            echo "- Documents: $(jq '.records | length' corpus/local/corpus/captured/snapshot.json)"
+            echo "- snapshot_sha256: \`$snapshot\`"
+            echo "- acquisition_sha256: \`$acquisition\`"
+            echo "- Coverage: $(jq -r '"\(.expected_retrieved_total)/\(.expected_total) expected documents retrieved; \(.questions_citing_expected)/\(.questions | length) questions cited an expected document"' "$coverage")"
+            echo
+            echo "Approving the \`corpus-release\` environment publishes exactly this candidate."
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: corpus-candidate-${{ inputs.version }}
+          path: |
+            corpus/local/corpus
+            corpus/local/coverage.json
+            corpus/local/candidate.json
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    name: Approve and publish
+    needs: candidate
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: corpus-release
+      url: https://github.com/${{ github.repository }}/releases/tag/corpus-v${{ inputs.version }}
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+      issues: write
+    env:
+      SNAPSHOT_SHA256: ${{ needs.candidate.outputs.snapshot_sha256 }}
+      ACQUISITION_SHA256: ${{ needs.candidate.outputs.acquisition_sha256 }}
+      MANIFEST_ASSET: e3sm-docs-corpus-${{ inputs.version }}-manifest.json
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Require a reviewer-protected environment
+        # GitHub creates a missing environment with no protection rules, which
+        # would let this job run without anyone approving the candidate.
+        run: |
+          rules=$(gh api "repos/$GITHUB_REPOSITORY/environments/corpus-release" --jq '[.protection_rules[].type] | join(" ")')
+          [[ " $rules " == *" required_reviewers "* ]] || {
+            echo "the corpus-release environment has no required reviewers; see docs/corpus/release.md"; exit 1
+          }
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.commit }}
+      - uses: astral-sh/setup-uv@v5
+        with:
+          version: "latest"
+          python-version: "3.13"
+          enable-cache: true
+      - run: uv sync --all-packages --all-groups
+      - uses: actions/download-artifact@v8
+        with:
+          name: corpus-candidate-${{ inputs.version }}
+          path: corpus/local
+      - name: Approve the reviewed candidate without rebuilding
+        run: make corpus-approve
+      - run: make corpus-validate
+      - run: make corpus-package
+      - run: make corpus-verify-release
+      - uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: corpus/local/release/*.tar.gz
+      - name: Write release notes
+        run: |
+          manifest=corpus/local/release/release-manifest.json
+          coverage=corpus/local/coverage.json
+          base="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG"
+          runtime=$(jq -r .runtime_archive.name "$manifest")
+          cp "$manifest" "corpus/local/release/$MANIFEST_ASSET"
+          {
+            echo "A reviewed snapshot of documentation for the E3SM model and related tools. This versions the corpus, not the software."
+            echo
+            echo "- **Source commit:** \`$COMMIT\`"
+            echo "- **Full archive:** Selected upstream files, captured content, acquisition and review records, and license materials."
+            echo "- **Runtime archive:** [$runtime]($base/$runtime); use the included \`runtime-corpus.json\` with \`CORPUS_PATH\`."
+            echo "- **Manifest:** [$MANIFEST_ASSET]($base/$MANIFEST_ASSET) lists the archive checksums and build hashes below for index builds and deployments that pin this release."
+            echo "- **Snapshot SHA-256:** \`$(jq -r .snapshot_sha256 "$manifest")\`"
+            echo "- **Acquisition SHA-256:** \`$(jq -r .acquisition_sha256 "$manifest")\`"
+            echo "- **Full archive SHA-256:** \`$(jq -r .full_archive.sha256 "$manifest")\`"
+            echo "- **Runtime archive SHA-256:** \`$(jq -r .runtime_archive.sha256 "$manifest")\`"
+            echo "- **Runtime snapshot_id:** \`$(jq -r .runtime_snapshot_id "$manifest")\`"
+            echo
+            echo "The snapshot contains $(jq -r .document_count "$manifest") captured documents. In the representative-question coverage check, retrieval found $(jq -r '"\(.expected_retrieved_total) of \(.expected_total)"' "$coverage") expected documents in the top $(jq -r .search_k "$coverage"), and $(jq -r '"\(.questions_citing_expected) of \(.questions | length)"' "$coverage") questions cited an expected document. These are retrieval diagnostics, not answer-quality scores."
+            echo
+            echo "Published by the Corpus release workflow run [#$GITHUB_RUN_NUMBER]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID) after environment approval. Build provenance is attested; verify with \`gh attestation verify <archive> --repo $GITHUB_REPOSITORY\`."
+            if [[ -n "$TRACKING_ISSUE" ]]; then
+              echo
+              echo "Release tracked in #$TRACKING_ISSUE."
+            fi
+          } > corpus/local/release/notes.md
+      - name: Publish the corpus-only release
+        run: |
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "release $TAG already exists; published corpus releases are never replaced"; exit 1
+          fi
+          gh release create "$TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$COMMIT" \
+            --title "E3SM Documentation Corpus v$VERSION" \
+            --notes-file corpus/local/release/notes.md \
+            corpus/local/release/e3sm-docs-corpus-*.tar.gz \
+            corpus/local/release/e3sm-docs-corpus-*.tar.gz.sha256 \
+            "corpus/local/release/$MANIFEST_ASSET"
+      - name: Verify the public downloads
+        run: |
+          base="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG"
+          stage=$(mktemp -d)
+          fetch() {
+            curl --fail --silent --show-error --location --retry 6 --retry-delay 10 --retry-all-errors \
+              "$base/$1" -o "$stage/$1"
+          }
+          for name in $(jq -r '.full_archive.name, .runtime_archive.name' corpus/local/release/release-manifest.json); do
+            fetch "$name"
+            fetch "$name.sha256"
+            (cd "$stage" && shasum -a 256 -c "$name.sha256")
+            cmp "$stage/$name" "corpus/local/release/$name"
+          done
+          fetch "$MANIFEST_ASSET"
+          cmp "$stage/$MANIFEST_ASSET" corpus/local/release/release-manifest.json
+      - name: Summarize
+        run: |
+          {
+            echo "## Published $TAG"
+            echo
+            cat corpus/local/release/notes.md
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [[ -n "$TRACKING_ISSUE" ]]; then
+            {
+              echo "Published [$TAG]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$TAG) from \`$COMMIT\`. Both archives were downloaded from the release and verified against their SHA-256 files."
+              echo
+              jq -r '"- Runtime archive: https://github.com/'"$GITHUB_REPOSITORY"'/releases/download/'"$TAG"'/\(.runtime_archive.name)\n- Runtime archive SHA-256: `\(.runtime_archive.sha256)`\n- Reviewed snapshot_sha256: `\(.snapshot_sha256)`"' \
+                corpus/local/release/release-manifest.json
+            } | gh issue comment "$TRACKING_ISSUE" --repo "$GITHUB_REPOSITORY" --body-file -
+          fi

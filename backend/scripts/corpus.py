@@ -2,11 +2,15 @@
 
 ``validate-sources`` validates an upstream acquisition scope (for example,
 ``corpus/sources.json``).  ``curate`` downloads every selected document in a
-scope at its pinned revision and builds a validated local corpus.  ``capture`` and ``refresh`` instead require a
-separate pinned local capture manifest with local Markdown content.  ``package``
-writes full and runtime archives for an approved build without uploading them.  ``coverage`` reports
-retrieval, citation, refusal, and latency metrics; dense modes may download an
-embedding model. ``export`` writes a runtime corpus JSON array for ``CORPUS_PATH``.
+scope at its pinned revision and builds a validated local corpus; it is the only
+command that uses the network.  ``capture`` and ``refresh`` instead require a
+separate pinned local capture manifest with local Markdown content.  ``approve``
+records a reviewer's decision on a build whose hashes match the reviewed
+candidate.  ``package`` writes full and runtime archives for an approved build
+without uploading them, and ``verify-release`` checks those archives as a
+consumer would.  ``coverage`` reports retrieval, citation, refusal, and latency
+metrics; dense modes may download an embedding model.  ``export`` writes a build
+as a runtime corpus JSON array for ``CORPUS_PATH``.
 """
 
 from __future__ import annotations
@@ -26,11 +30,13 @@ from e3sm_ai_platform.application.corpus_coverage import (
 )
 from e3sm_ai_platform.infrastructure.settings import DEFAULT_EMBEDDING_MODEL
 from e3sm_ai_platform.knowledge.corpus_build import (
+    approve,
     curate,
     export_runtime_corpus,
     package,
     validate_approved_capture,
     verify_build,
+    verify_release,
 )
 from e3sm_ai_platform.knowledge.curation import (
     CurationValidationError,
@@ -86,12 +92,30 @@ def main() -> int:
     verify_parser.add_argument(
         "--scope", type=Path, help="current source scope; fail if the build is out of date"
     )
+    approve_parser = commands.add_parser(
+        "approve", help="record review approval on a verified build; never rebuilds"
+    )
+    approve_parser.add_argument("root", type=Path, help="build directory from curate")
+    approve_parser.add_argument(
+        "--snapshot-sha256", help="refuse unless review.json has this snapshot_sha256"
+    )
+    approve_parser.add_argument(
+        "--acquisition-sha256", help="refuse unless review.json has this acquisition_sha256"
+    )
     package_parser = commands.add_parser(
         "package", help="write full and runtime archives with checksums; never uploads"
     )
     package_parser.add_argument("root", type=Path, help="build directory from curate")
     package_parser.add_argument("output", type=Path, help="directory for the archive")
     package_parser.add_argument("--version", required=True, help="release label")
+    release_parser = commands.add_parser(
+        "verify-release", help="check packaged archives and checksums as a consumer would"
+    )
+    release_parser.add_argument("output", type=Path, help="directory written by package")
+    release_parser.add_argument("--version", required=True, help="release label")
+    release_parser.add_argument(
+        "--manifest", type=Path, help="write the verified release description as JSON here"
+    )
     export_parser = commands.add_parser(
         "export", help="write a build as a runtime corpus JSON array for CORPUS_PATH"
     )
@@ -137,10 +161,29 @@ def main() -> int:
                 working_tree_dirty=dirty,
             )
             _print_coverage(report, args.output)
+        elif args.command == "approve":
+            review = approve(
+                args.root,
+                snapshot_sha256=args.snapshot_sha256,
+                acquisition_sha256=args.acquisition_sha256,
+            )
+            print(f"approved snapshot {review.snapshot_sha256}")
+            print(f"acquisition {review.acquisition_sha256}")
         elif args.command == "package":
             archive = package(args.root, args.output, args.version)
             print(archive)
-            print(archive.with_name(f"e3sm-corpus-{args.version}-runtime.tar.gz"))
+            print(archive.with_name(archive.name.replace(".tar.gz", "-runtime.tar.gz")))
+        elif args.command == "verify-release":
+            manifest = verify_release(args.output, args.version)
+            for archive in (manifest.full_archive, manifest.runtime_archive):
+                print(f"{archive.sha256}  {archive.name}")
+            print(f"snapshot {manifest.snapshot_sha256}")
+            print(f"{manifest.document_count} documents; runtime {manifest.runtime_snapshot_id}")
+            if args.manifest is not None:
+                args.manifest.parent.mkdir(parents=True, exist_ok=True)
+                args.manifest.write_text(
+                    manifest.model_dump_json(indent=2) + "\n", encoding="utf-8"
+                )
         elif args.command == "capture":
             capture(args.manifest, args.output)
         elif args.command == "refresh":
