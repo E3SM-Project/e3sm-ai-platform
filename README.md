@@ -125,8 +125,10 @@ See [Architecture](docs/dev/architecture.md) for routing, ingestion, retrieval s
 | Build the local corpus from `corpus/sources.json` (uses the network) | `make corpus-curate`                                                 |
 | Validate the local corpus build offline                              | `make corpus-validate`                                               |
 | Report representative-question coverage of the local corpus          | `make corpus-coverage`                                               |
+| Record review approval on the verified local corpus build            | `make corpus-approve`                                                |
 | Export the local corpus for `CORPUS_PATH` in `backend/.env`          | `make corpus-export`                                                 |
 | Write full and runtime archives for an approved corpus build         | `make corpus-package VERSION=<label>`                                |
+| Check the packaged corpus archives and checksums offline             | `make corpus-verify-release VERSION=<label>`                         |
 | Start the local tracing stack                                        | `make observability-up`                                              |
 | Check tracing stack status                                           | `make observability-status`                                          |
 | View tracing stack logs                                              | `make observability-logs`                                            |
@@ -160,3 +162,4 @@ The optional tracing stack uses Docker Compose. See [Observability](docs/dev/obs
 - [Evaluation](evaluation/README.md)
 - [Observability](docs/dev/observability.md)
 - [Corpus curation](docs/corpus/curation.md)
+- [Corpus release workflow](docs/corpus/release.md)
