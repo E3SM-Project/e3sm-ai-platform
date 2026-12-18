@@ -8,6 +8,8 @@ web requests. For the broader quality baseline, see:
 3. [Scoring guide](docs/3-scoring.md)
 4. [Running and comparing experiments](docs/4-running-experiments.md)
 
+Use the [benchmark report template](reports/TEMPLATE.md) to summarize an experiment.
+
 ## Run the suite
 
 From the repository root, run `make evaluation-test`. This is also the CI

@@ -65,6 +65,21 @@ as aggregate gains, and flag missing cases separately from scored failures.
 If Phoenix cannot provide both views with a small adapter, build a simple local
 viewer. CSV export for spreadsheet review is optional.
 
+## Write and publish the findings
+
+1. Copy [the template](../reports/TEMPLATE.md) to
+   `evaluation/reports/<benchmark>-<version>.md`. Follow its authoring comments,
+   then remove them. Check each number against the saved JSON before rounding.
+2. Commit the Markdown report only. Keep generated files under `corpus/local/`.
+   Review answers and excerpts for sensitive data and confirm
+   [redistribution rights](../../docs/corpus/review.md#3-licenses) before sharing.
+3. For an approved release, attach identical copies of the report and results as
+   `e3sm-assist-<benchmark>-<version>.md` and `.json`, each with a `.sha256`
+   file naming the published asset. Include required licenses and notices.
+4. Tag the scorer revision as `eval-v<version>` independently of the corpus
+   version. Verify downloaded checksums before linking the release. Publish
+   corrections under a new version rather than replacing existing results.
+
 [#38]: https://github.com/E3SM-Project/e3sm-ai-platform/issues/38
 [#42]: https://github.com/E3SM-Project/e3sm-ai-platform/issues/42
 [#46]: https://github.com/E3SM-Project/e3sm-ai-platform/issues/46
