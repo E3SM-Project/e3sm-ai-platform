@@ -146,11 +146,15 @@ Check input SHA-256 values with `shasum -a 256`:
 - `corpus/local/e3sm-corpus-0.1.0/captured/snapshot.json`: `fa6a9a2d514aeda9f60306ba46024354eb2d69a23b9006cd8a299b53f7d9d626`
 - `corpus/questions.json`: `01f258b16c1c827aa86ea84e936a26b5251fb619eda2a9280d136769abbe60ff`
 
-The original schema 2 results are held locally pending redistribution review.
-With the JSON and checksum in the same directory, run
+Download the [original results (schema 2 JSON)][results] and [SHA-256 checksum][checksum]
+from [eval-v0.1.0][release]. Keep the accompanying licenses and notices with the
+results. With the JSON and checksum in the same directory, run
 `shasum -a 256 -c e3sm-assist-retrieval-baselines-0.1.0.json.sha256`.
 Compare reruns by question ID, not file hash: run IDs and timings change.
 
+[release]: https://github.com/E3SM-Project/e3sm-ai-platform/releases/tag/eval-v0.1.0
+[results]: https://github.com/E3SM-Project/e3sm-ai-platform/releases/download/eval-v0.1.0/e3sm-assist-retrieval-baselines-0.1.0.json
+[checksum]: https://github.com/E3SM-Project/e3sm-ai-platform/releases/download/eval-v0.1.0/e3sm-assist-retrieval-baselines-0.1.0.json.sha256
 [corpus]: https://github.com/E3SM-Project/e3sm-ai-platform/releases/tag/corpus-v0.1.0
 [questions]: https://github.com/E3SM-Project/e3sm-ai-platform/blob/8033b9281aa4cd81c82623b20fb795a195baebef/corpus/questions.json
 [model]: https://huggingface.co/BAAI/bge-small-en-v1.5/tree/5c38ec7c405ec4b44b94cc5a9bb96e735b38267a

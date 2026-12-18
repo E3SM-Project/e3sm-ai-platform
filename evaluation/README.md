@@ -9,7 +9,9 @@ web requests. For the broader quality baseline, see:
 4. [Running and comparing experiments](docs/4-running-experiments.md)
 
 Read the [retrieval baselines v0.1.0](reports/retrieval-baselines-0.1.0.md)
-for findings and artifact verification instructions. Use the
+for findings and verification instructions. Download the [results, checksums,
+and licenses](https://github.com/E3SM-Project/e3sm-ai-platform/releases/tag/eval-v0.1.0).
+Use the
 [benchmark report template](reports/TEMPLATE.md) to summarize a new experiment.
 
 ## Run the suite

@@ -101,7 +101,9 @@ On the 100 synthetic questions, mean Recall@8 was 0.652 for lexical (B1),
 required source highest on average. Keep lexical as the default for now: all
 modes answered at least 17 of the 20 questions they should have refused.
 See the [retrieval baselines report](../reports/retrieval-baselines-0.1.0.md)
-for the full comparison, failure examples, and reproduction commands.
+for the full comparison, failure examples, and reproduction commands. The
+[eval-v0.1.0 release](https://github.com/E3SM-Project/e3sm-ai-platform/releases/tag/eval-v0.1.0)
+includes per-question results, checksums, and licenses.
 
 ### Lexical failure review
 
