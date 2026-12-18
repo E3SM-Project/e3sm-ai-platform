@@ -9,7 +9,13 @@ from opentelemetry import trace
 
 from e3sm_ai_platform.application.generation import generate_response
 from e3sm_ai_platform.application.routing import DeterministicRouter
-from e3sm_ai_platform.domain.models import Evidence, QueryRequest, QueryResponse, RouteName
+from e3sm_ai_platform.domain.models import (
+    CorpusEntry,
+    Evidence,
+    QueryRequest,
+    QueryResponse,
+    RouteName,
+)
 from e3sm_ai_platform.infrastructure.settings import Settings, load_settings
 from e3sm_ai_platform.integrations.argo import build_generator as build_argo_generator
 from e3sm_ai_platform.integrations.openai_compatible import (
@@ -23,6 +29,8 @@ from e3sm_ai_platform.knowledge.corpus import (
 )
 from e3sm_ai_platform.knowledge.interfaces import VectorStore
 from e3sm_ai_platform.knowledge.retrieval import build_retriever
+
+MIN_SEARCH_K = 8
 
 
 class Generator(Protocol):
@@ -59,10 +67,15 @@ class AssistService:
         router: DeterministicRouter | None = None,
         generator: Generator | None = None,
         settings: Settings | None = None,
+        entries: list[CorpusEntry] | None = None,
     ) -> None:
         self.settings = settings or load_settings()
         corpus_path = self.settings.corpus_path
-        self.entries = load_corpus(Path(corpus_path) if corpus_path else None)
+        self.entries = (
+            entries
+            if entries is not None
+            else load_corpus(Path(corpus_path) if corpus_path else None)
+        )
         self.corpus_snapshot_id = corpus_snapshot_id(self.entries)
         self.chunks = chunk_corpus(self.entries)
         self.store = retriever or build_retriever(self.settings)
@@ -73,13 +86,30 @@ class AssistService:
 
     def query(self, request: QueryRequest) -> QueryResponse:
         """Answer a request using retrieval, routing, and generation."""
+        response, _ = self.query_with_candidates(request)
+
+        return response
+
+    def query_with_candidates(self, request: QueryRequest) -> tuple[QueryResponse, list[Evidence]]:
+        """Answer a request and return the raw ranked candidates for offline scoring.
+
+        Parameters
+        ----------
+        request : QueryRequest
+            Question and evidence limit.
+
+        Returns
+        -------
+        tuple[QueryResponse, list[Evidence]]
+            The response and the candidates before evidence acceptance.
+        """
         tracer = trace.get_tracer(__name__)
         with tracer.start_as_current_span("assist.query") as query_span:
             query_span.set_attribute("assist.top_k", request.top_k)
             query_span.set_attribute("rag.corpus_snapshot_id", self.corpus_snapshot_id)
             query_span.set_attribute("assist.include_evidence", request.include_evidence)
             with tracer.start_as_current_span("rag.retrieve") as retrieve_span:
-                candidates = self.store.search(request.question, max(request.top_k, 8))
+                candidates = self.store.search(request.question, max(request.top_k, MIN_SEARCH_K))
                 retrieve_span.set_attribute("rag.candidate_count", len(candidates))
                 if candidates:
                     retrieve_span.set_attribute("rag.top_score", candidates[0].score)
@@ -114,7 +144,7 @@ class AssistService:
                     bool(response.debug.get("provider_used") or response.debug.get("argo_used")),
                 )
 
-            return response
+            return response, candidates
 
     def health(self) -> dict[str, object]:
         """Return service health and loaded corpus statistics and snapshot ID."""

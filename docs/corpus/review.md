@@ -103,4 +103,8 @@ changes are merged, rebuild and review again.
    approved excerpts in `runtime-corpus.json`.
 
 Packaging creates local archives only. Publishing them or replacing the
-packaged runtime corpus needs a separate decision.
+packaged runtime corpus needs a separate decision. For `make corpus-fetch`,
+publish the full archive on `corpus-v<version>` as
+`e3sm-docs-corpus-<version>.tar.gz`. Attach a matching `.tar.gz.sha256` asset
+with the published archive name in its checksum line; keep the archive's
+internal `e3sm-corpus-<version>/` directory unchanged.
