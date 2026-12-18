@@ -96,21 +96,12 @@ Report these separately from answer quality. None needs an LLM judge.
 
 ## Baseline results
 
-Runs used the full [`corpus-v0.1.0` release][release], the same 100 synthetic
-questions, and code revision `8033b92`. Dense modes used
-[`BAAI/bge-small-en-v1.5` at `5c38ec7`][model]; latency was measured on an Apple
-M2. Full results are in the local `corpus/local/benchmarks/issue-42.json` report.
-
-| Run | Retrieval | Recall@4 | Recall@8 | MRR@8 | Cited recall | False refusals | False answers | Latency p50 / p95 (s) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| B1 | Lexical (default) | 0.567 | 0.652 | 0.484 | 0.567 | 6/80 | 18/20 | 1.244 / 1.795 |
-| B2 | Semantic | 0.665 | 0.758 | 0.637 | 0.615 | 6/80 | 17/20 | 1.687 / 2.566 |
-| B3 | Hybrid | 0.685 | 0.765 | 0.617 | 0.654 | 6/80 | 18/20 | 1.567 / 2.823 |
-
-Hybrid had the highest mean Recall@8; semantic ranked the first required source
-highest and found the most required documents in total (78/109 vs. 76/109 for
-hybrid and 65/109 for lexical). Leave defaults unchanged: all modes answered at
-least 17 of the 20 questions they should have refused.
+On the 100 synthetic questions, mean Recall@8 was 0.652 for lexical (B1),
+0.758 for semantic (B2), and 0.765 for hybrid (B3). Semantic ranked the first
+required source highest on average. Keep lexical as the default for now: all
+modes answered at least 17 of the 20 questions they should have refused.
+See the [retrieval baselines report](../reports/retrieval-baselines-0.1.0.md)
+for the full comparison, failure examples, and reproduction commands.
 
 ### Lexical failure review
 
@@ -127,5 +118,3 @@ least 17 of the 20 questions they should have refused.
 [#21]: https://github.com/E3SM-Project/e3sm-ai-platform/issues/21
 [#38]: https://github.com/E3SM-Project/e3sm-ai-platform/issues/38
 [#42]: https://github.com/E3SM-Project/e3sm-ai-platform/issues/42
-[release]: https://github.com/E3SM-Project/e3sm-ai-platform/releases/tag/corpus-v0.1.0
-[model]: https://huggingface.co/BAAI/bge-small-en-v1.5/tree/5c38ec7c405ec4b44b94cc5a9bb96e735b38267a

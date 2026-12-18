@@ -5,7 +5,8 @@ Curation builds a local E3SM knowledge corpus from documentation pinned in
 summarized in [`corpus/README.md`](../../corpus/README.md).
 
 Builds have no runtime effect unless you opt in with `CORPUS_PATH`.
-`make corpus-curate` downloads source files; validation and coverage run offline.
+`make corpus-curate` downloads source files. Validation and default lexical
+coverage run offline. Semantic and hybrid coverage may download an embedding model.
 Selecting a document in the scope approves acquisition only, not correctness or publication.
 
 ## Workflow
@@ -16,7 +17,7 @@ Run from the repository root.
 | --- | --- | --- |
 | 1. Curate | `make corpus-curate` | Downloads every selected file at its pinned revision and builds `corpus/local/corpus/`. Set `GITHUB_TOKEN` to avoid GitHub API rate limits. |
 | 2. Validate | `make corpus-validate` | Rechecks the scope and the build offline, and fails if the build is out of date with `sources.json`. |
-| 3. Coverage | `make corpus-coverage` | Reports which expected documents each [representative question](../../corpus/questions.json) retrieves and cites. |
+| 3. Coverage | `make corpus-coverage` | Measures retrieval, citations, refusals, and query latency for the [representative questions](../../corpus/questions.json). |
 | 4. Review | [Review checklist](review.md) | An authorized reviewer sets `approved` in `captured/review.json`. Curation never approves. |
 | 5. Package | `make corpus-package VERSION=<label>` | Writes deterministic full and runtime archives with separate SHA-256 files for an approved build. Never uploads. |
 
@@ -113,19 +114,20 @@ acquisition fingerprint, rerun `make corpus-curate` and review the new build.
 
 `corpus/questions.json` maps each representative question to the documents that
 should support it; tests check that each one is selected in the scope.
-Should-refuse questions list no documents and are skipped by coverage; see
-[synthetic questions](../../evaluation/docs/1-synthetic-questions.md).
+[Should-refuse questions](../../evaluation/docs/1-synthetic-questions.md)
+list no expected documents. Coverage counts an answer to one of these as a
+false answer and a refusal on an answerable question as a false refusal.
 
-`make corpus-coverage` answers each question with the application's own
-chunking, lexical retrieval, and deterministic generation (no LLM, no network):
+`make corpus-coverage` uses application chunking and deterministic generation
+without an LLM. Set `COVERAGE_MODE` to `lexical` (default), `semantic`, `hybrid`,
+or `all` to compare all three in one report. On answerable questions, it scores
+ranked chunks at 4 and 8 and checks citations from the actual response.
 
-- **Top 8:** an expected document counts as retrieved if any of its chunks is
-  among the 8 highest-ranked chunks.
-- **Cited:** an expected document counts as cited if one of the 4 chunks cited
-  in the answer comes from it.
-
-The report (`corpus/local/coverage.json`) is a baseline, not a pass/fail check.
-See the [scoring guide](../../evaluation/docs/3-scoring.md) for retrieval and answer metrics.
+The JSON report (`corpus/local/coverage.json` by default) is a baseline, not a
+pass/fail check. Set `COVERAGE_OUTPUT` to preserve earlier runs. See the
+[experiment instructions](../../evaluation/docs/4-running-experiments.md) for
+local model settings and the [scoring guide](../../evaluation/docs/3-scoring.md)
+for metric definitions.
 
 ## Runtime use
 

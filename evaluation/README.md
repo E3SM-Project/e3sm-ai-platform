@@ -8,7 +8,9 @@ web requests. For the broader quality baseline, see:
 3. [Scoring guide](docs/3-scoring.md)
 4. [Running and comparing experiments](docs/4-running-experiments.md)
 
-Use the [benchmark report template](reports/TEMPLATE.md) to summarize an experiment.
+Read the [retrieval baselines v0.1.0](reports/retrieval-baselines-0.1.0.md)
+for findings and artifact verification instructions. Use the
+[benchmark report template](reports/TEMPLATE.md) to summarize a new experiment.
 
 ## Run the suite
 
