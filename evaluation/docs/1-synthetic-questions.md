@@ -98,7 +98,7 @@ neither the application's retrieval nor the web.
   the expected documents, and assigned the tags. The initial human review
   covered only the 16 flagged questions; it could not catch errors in the
   other 84.
-  - **How to address it:** The [follow-up review](2-agent-assisted-human-review.md)
+  - **How to address it:** The [follow-up review](2-synthetic-questions-agent-assisted-human-review.md)
     records human sign-off on the agent’s findings for all 100 questions.
 - **Search can miss evidence.** A read passage supports an expected document,
   but keyword searches can miss other valid sources or partial answers that
@@ -184,7 +184,7 @@ then recheck affected questions before changing their evidence or refusal labels
 
 ## Next: review the questions against the corpus
 
-The [agent-assisted human review](2-agent-assisted-human-review.md) follows up
+The [agent-assisted human review](2-synthetic-questions-agent-assisted-human-review.md) follows up
 on all 100 questions, including the 16 reviewed during generation. It checks
 whether the expected documents support each answer and whether each refusal
 is warranted, with agent findings and evidence recorded for human sign-off.

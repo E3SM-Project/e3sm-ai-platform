@@ -3,8 +3,8 @@
 This independent pytest suite checks the response contract without live LLM or
 web requests. For the broader quality baseline, see:
 
-1. [Synthetic questions](docs/1-synthetic-questions.md)
-2. [Agent-assisted human review](docs/2-agent-assisted-human-review.md)
+1. [Synthetic questions](docs/1-synthetic-questions.md) and [review log](docs/2-synthetic-questions-agent-assisted-human-review.md)
+2. [Expert questions](docs/1-expert-questions.md) (pilot)
 3. [Scoring guide](docs/3-scoring.md)
 4. [Running and comparing experiments](docs/4-running-experiments.md)
 

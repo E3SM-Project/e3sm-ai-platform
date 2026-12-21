@@ -55,7 +55,7 @@ next batch with missing findings and reports its evidence without editing files.
 
 ```text
 Read the Answerable questions section of
-`evaluation/docs/2-agent-assisted-human-review.md`. In the results table, select
+`evaluation/docs/2-synthetic-questions-agent-assisted-human-review.md`. In the results table, select
 the lowest-numbered batch with a blank Agent finding. Review only its blank
 rows. If no uncovered batch remains, stop.
 Use corpus/questions.json and only sources in corpus/local/corpus-expanded.
@@ -202,7 +202,7 @@ next batch with missing findings and reports its evidence without editing files.
 
 ```text
 Read the Should-refuse questions section of
-`evaluation/docs/2-agent-assisted-human-review.md`. In the results table, select
+`evaluation/docs/2-synthetic-questions-agent-assisted-human-review.md`. In the results table, select
 the lowest-numbered batch with a blank Agent finding. Review only its blank
 rows. If no uncovered batch remains, stop.
 Use corpus/questions.json and only sources in corpus/local/corpus-expanded.
