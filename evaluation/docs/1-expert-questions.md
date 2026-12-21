@@ -57,7 +57,7 @@ Provided by: Jim Foucar
 ## Deferred submissions
 
 Collect missing answers or rubrics and select three land/river questions with
-the expert before review. Review only new or changed submissions in later batches.
+the expert before review. Review only new or changed submissions in future passes.
 
 ### ELM and MOSART (no answers provided)
 
