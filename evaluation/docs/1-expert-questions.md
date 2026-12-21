@@ -16,6 +16,8 @@ measure user demand or represent all components.
 Keep the submitted answers and caveats below separate from what the pinned
 corpus supports. Submission is not sign-off. A missing written solution needs
 an expert-approved rubric, not a guessed answer. IDs stay fixed across reviews.
+See the [evidence and sign-off log](2-expert-questions-agent-assisted-human-review.md)
+for proposed scoring decisions and next steps.
 
 ## Review candidates
 
@@ -29,7 +31,7 @@ Provided by: Ryan Forsyth
 2. `exp-zppy-prerequisites` — "Why won't my task run? / What do I need enabled first?"
    Short answer: Check each task's prerequisites in the docs, and enable the upstream tasks or turn off the plots that need them. The individual task pages list required parameters and dependencies for each task.
 3. `exp-zppy-output` — "Where did my output go, and how do I read it?"
-   Short answer: The 'output' and 'www' parameters control where results go. Non-visual data goes into <output>/post, with the scripts under <output>/post/scripts. Visual data goes into <www>, organized by task (although PR 884 seeks to change that organization). In <output>, you can debug with commands like "grep -in error <output_file>.o<number>" or "grep <parameter_name> \*.settings"
+   Short answer: The `output` and `www` parameters control where results go. Non-visual data goes into `<output>/post`, with the scripts under `<output>/post/scripts`. Visual data goes into `<www>`, organized by task (although PR 884 seeks to change that organization). In `<output>`, you can debug with commands like `grep -in error <output_file>.o<number>` or `grep <parameter_name> *.settings`.
    NOTE: Discussion 573 also describes some debugging tips.
    Caveats: Paths and web-hosting locations of course vary by machine
 
