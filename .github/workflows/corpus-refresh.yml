@@ -1,0 +1,171 @@
+name: Corpus refresh
+
+# Check each source's refresh policy against upstream, build a candidate from
+# the proposed pins, and open a pull request describing the changes. Nothing is
+# approved or published here; see docs/corpus/refresh.md.
+
+on:
+  schedule:
+    - cron: "17 6 1 * *"
+  workflow_dispatch:
+    inputs:
+      replace:
+        description: "Replace an open refresh pull request instead of commenting on it"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: corpus-refresh
+  cancel-in-progress: false
+
+env:
+  BRANCH: corpus-refresh/candidate
+  PROPOSED: corpus/local/proposed-sources.json
+
+jobs:
+  refresh:
+    name: Propose refresh
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: astral-sh/setup-uv@v5
+        with:
+          version: "latest"
+          python-version: "3.13"
+          enable-cache: true
+      - run: uv sync --all-packages --all-groups
+      - name: Check upstream for updates
+        id: updates
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p corpus/local
+          uv run --all-packages python backend/scripts/corpus.py check-updates corpus/sources.json \
+            --output corpus/local/updates.json --markdown corpus/local/updates.md --propose "$PROPOSED"
+          proposed=$(jq '[.sources[] | select(.behind and .held == null and .target_revision != null)] | length' corpus/local/updates.json)
+          echo "proposed=$proposed" >> "$GITHUB_OUTPUT"
+          {
+            echo "## Corpus refresh check"
+            echo
+            cat corpus/local/updates.md
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Fetch the latest corpus release as the baseline
+        if: steps.updates.outputs.proposed != '0'
+        id: baseline
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh release list --limit 100 --exclude-drafts --json tagName \
+            --jq '[.[] | select(.tagName | startswith("corpus-v"))][0].tagName // empty')
+          if [[ -z "$tag" ]]; then
+            echo "no corpus release found; building without a baseline" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          version=${tag#corpus-v}
+          mkdir -p corpus/local/download corpus/local/baseline
+          gh release download "$tag" --dir corpus/local/download \
+            --pattern "e3sm-docs-corpus-$version.tar.gz" --pattern "e3sm-docs-corpus-$version.tar.gz.sha256"
+          (cd corpus/local/download && shasum -a 256 -c "e3sm-docs-corpus-$version.tar.gz.sha256")
+          tar -xzf "corpus/local/download/e3sm-docs-corpus-$version.tar.gz" --strip-components=1 -C corpus/local/baseline
+          test -f corpus/local/baseline/acquisition.json
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - name: Build the candidate from the proposed pins
+        if: steps.updates.outputs.proposed != '0'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          BASELINE_TAG: ${{ steps.baseline.outputs.tag }}
+        run: |
+          cache=()
+          [[ -n "$BASELINE_TAG" ]] && cache=(--cache-from corpus/local/baseline)
+          uv run --all-packages python backend/scripts/corpus.py curate "$PROPOSED" corpus/local/corpus --overwrite "${cache[@]}"
+          uv run --all-packages python backend/scripts/corpus.py validate-sources "$PROPOSED"
+          uv run --all-packages python backend/scripts/corpus.py verify-build corpus/local/corpus --scope "$PROPOSED"
+          make corpus-coverage
+      - name: Describe changes against the baseline
+        if: steps.updates.outputs.proposed != '0'
+        env:
+          BASELINE_TAG: ${{ steps.baseline.outputs.tag }}
+        run: |
+          if [[ -n "$BASELINE_TAG" ]]; then
+            uv run --all-packages python backend/scripts/corpus.py diff corpus/local/baseline corpus/local/corpus \
+              --scope "$PROPOSED" --output corpus/local/changes.json --markdown corpus/local/changes.md
+          else
+            echo "No baseline release to compare against." > corpus/local/changes.md
+          fi
+          coverage=corpus/local/coverage.json
+          {
+            echo "## Proposed corpus refresh"
+            echo
+            echo "Candidate built from \`corpus/sources.json\` as proposed below; nothing is approved or published by this workflow."
+            echo
+            echo "- Documents: $(jq '.records | length' corpus/local/corpus/captured/snapshot.json)"
+            echo "- snapshot_sha256: \`$(jq -r .snapshot_sha256 corpus/local/corpus/captured/review.json)\`"
+            echo "- Baseline: ${BASELINE_TAG:-none}"
+            echo "- Coverage: $(jq -r '"\(.expected_retrieved_total)/\(.expected_total) expected documents retrieved; \(.questions_citing_expected)/\(.questions | length) questions cited an expected document"' "$coverage")"
+            echo "- Workflow run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            echo
+            echo "### Upstream check"
+            echo
+            cat corpus/local/updates.md
+            echo
+            echo "### Changes against the baseline"
+            echo
+            cat corpus/local/changes.md
+            echo
+            echo "Held sources, release labels, and documents flagged for review need a maintainer's commit on this branch before the candidate can be released."
+          } > corpus/local/pr-body.md
+          cat corpus/local/pr-body.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: steps.updates.outputs.proposed != '0'
+        with:
+          name: corpus-refresh-${{ github.run_id }}
+          path: |
+            corpus/local/updates.json
+            corpus/local/updates.md
+            corpus/local/proposed-sources.json
+            corpus/local/changes.json
+            corpus/local/changes.md
+            corpus/local/coverage.json
+          if-no-files-found: error
+          retention-days: 30
+      - name: Open or update the refresh pull request
+        if: steps.updates.outputs.proposed != '0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPLACE: ${{ inputs.replace }}
+        run: |
+          existing=$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')
+          if [[ -n "$existing" && "$REPLACE" != "true" ]]; then
+            {
+              echo "A newer refresh check ran; this pull request was left untouched. Re-run the workflow with \`replace\` to rebuild it from the current proposal."
+              echo
+              cat corpus/local/updates.md
+            } | gh pr comment "$existing" --body-file -
+            echo "commented on existing pull request #$existing" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          cp "$PROPOSED" corpus/sources.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$BRANCH"
+          git add corpus/sources.json
+          git commit -m "Propose corpus refresh from upstream check on $(date -u +%Y-%m-%d)"
+          git push --force origin "$BRANCH"
+          if [[ -n "$existing" ]]; then
+            gh pr edit "$existing" --body-file corpus/local/pr-body.md
+            echo "updated pull request #$existing" >> "$GITHUB_STEP_SUMMARY"
+          else
+            gh pr create --base main --head "$BRANCH" \
+              --title "Corpus refresh candidate $(date -u +%Y-%m-%d)" \
+              --body-file corpus/local/pr-body.md
+          fi

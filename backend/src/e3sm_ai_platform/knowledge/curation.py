@@ -2,7 +2,8 @@
 
 This module deliberately supports two distinct JSON manifests.  An acquisition
 *source scope* records approved upstream identity, revision, redistribution
-terms, and selected documents; it does not contain captured content.  A local
+terms, selected documents, and each source's maintainer, refresh tracking, and
+retention policy; it does not contain captured content.  A local
 *capture manifest* contains separately approved, pinned local Markdown inputs
 (``id``, ``url``, ``revision``, ``license``, ``policy``, ``content_path``).
 Capture writes normalized Markdown to ``content/<id>.md`` plus ``snapshot``,
@@ -12,6 +13,7 @@ capture needs network access.
 
 from __future__ import annotations
 
+import datetime
 import hashlib
 import json
 import re
@@ -22,7 +24,7 @@ from urllib.parse import urlparse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 SCHEMA_VERSION = 1
-SCOPE_VERSION = 2
+SCOPE_VERSION = 3
 _SAFE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*\Z")
 _FLOATING_REVISIONS = {"head", "main", "master", "latest", "default", "stable"}
 _COMMIT_SHA = re.compile(r"[0-9a-f]{40}\Z")
@@ -48,6 +50,41 @@ class ScopeDocument(BaseModel):
     notes: str | None = None
 
 
+class RefreshPolicy(BaseModel):
+    """How a scheduled refresh finds the next revision of a source.
+
+    ``release`` follows the repository's latest GitHub release, ``branch`` follows
+    the head of ``branch``, ``submodule`` follows the gitlink at ``path`` in the
+    ``parent`` source's revision, and ``pinned`` is only moved by hand. ``cadence``
+    is the intended review rhythm; it is ``manual`` exactly for pinned sources.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    track: Literal["release", "branch", "submodule", "pinned"]
+    cadence: Literal["monthly", "quarterly", "manual"]
+    branch: str | None = None
+    parent: str | None = None
+    path: str | None = None
+
+
+class RetentionPolicy(BaseModel):
+    """What happens to a source's content when the corpus moves on.
+
+    ``replace`` sources leave the corpus when a newer revision is adopted, with
+    the removals listed in the refresh changes file. ``retain`` sources are
+    deliberately kept older versions; they must be pinned, say why in ``reason``,
+    and may name a ``review_by`` date after which refresh reports ask whether
+    they are still needed.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    policy: Literal["replace", "retain"]
+    reason: str | None = None
+    review_by: datetime.date | None = None
+
+
 class AcquisitionSource(BaseModel):
     """An approved repository at one pinned revision, not a local capture input.
 
@@ -55,6 +92,7 @@ class AcquisitionSource(BaseModel):
     :meth:`pathlib.PurePath.full_match`, that select additional documents from the
     repository's file listing at ``revision``. Explicit ``documents`` keep their
     IDs, notes, and line selections when a pattern matches the same path.
+    ``maintainer`` names who reviews refreshes of this source for the corpus.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -62,12 +100,15 @@ class AcquisitionSource(BaseModel):
     id: str
     identity: str
     owner: str
+    maintainer: str
     repository_url: str
     canonical_url: str | None = None
     revision: str
     release: str
     redistribution: str
     license_url: str | None = None
+    refresh: RefreshPolicy
+    retention: RetentionPolicy
     include: list[str] = Field(default_factory=list)
     exclude: list[str] = Field(default_factory=list)
     documents: list[ScopeDocument] = Field(default_factory=list)
@@ -385,9 +426,10 @@ def _source_scope_failures(scope: SourceScope) -> list[str]:
     for source in scope.sources:
         if not _SAFE_ID.fullmatch(source.id):
             failures.append(f"unsafe source id: {source.id}")
-        for field in ("identity", "owner", "release", "redistribution"):
+        for field in ("identity", "owner", "maintainer", "release", "redistribution"):
             if not getattr(source, field).strip():
                 failures.append(f"missing {field} for {source.id}")
+        failures.extend(_policy_failures(source, {item.id: item for item in scope.sources}))
         for field in ("repository_url", "canonical_url", "license_url"):
             value = getattr(source, field)
             if value is not None and not _is_http_url(value):
@@ -417,6 +459,40 @@ def _source_scope_failures(scope: SourceScope) -> list[str]:
                 failures.append(f"blank notes for {source.id}: {document.id}")
             if document.lines is not None and not _are_ordered_ranges(document.lines):
                 failures.append(f"invalid line ranges for {source.id}: {document.id}")
+
+    return failures
+
+
+def _policy_failures(source: AcquisitionSource, sources: dict[str, AcquisitionSource]) -> list[str]:
+    """Return refresh and retention policy failures for one source."""
+    failures: list[str] = []
+    refresh, retention = source.refresh, source.retention
+    parent = sources.get(refresh.parent) if refresh.parent is not None else None
+    if (refresh.track == "pinned") != (refresh.cadence == "manual"):
+        failures.append(f"refresh cadence must be manual exactly for pinned sources: {source.id}")
+    if (refresh.track == "branch") != (refresh.branch is not None):
+        failures.append(f"refresh branch is required exactly for branch tracking: {source.id}")
+    if (refresh.track == "submodule") != (refresh.parent is not None and refresh.path is not None):
+        failures.append(
+            f"refresh parent and path are required exactly for submodule tracking: {source.id}"
+        )
+    if refresh.branch is not None and not refresh.branch.strip():
+        failures.append(f"blank refresh branch for {source.id}")
+    if refresh.parent is not None and (
+        refresh.parent == source.id or parent is None or parent.refresh.track == "submodule"
+    ):
+        failures.append(
+            f"refresh parent must be another source that is not itself a submodule: {source.id}"
+        )
+    if refresh.path is not None and not _is_safe_path(refresh.path):
+        failures.append(f"invalid refresh path for {source.id}: {refresh.path!r}")
+    if retention.policy == "retain":
+        if refresh.track != "pinned":
+            failures.append(f"retained sources must be pinned: {source.id}")
+        if not (retention.reason or "").strip():
+            failures.append(f"retained sources need a retention reason: {source.id}")
+    elif retention.review_by is not None:
+        failures.append(f"review_by applies only to retained sources: {source.id}")
 
     return failures
 

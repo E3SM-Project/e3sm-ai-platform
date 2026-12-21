@@ -1,6 +1,6 @@
 .DEFAULT_GOAL := help
 
-.PHONY: help sync check clean backend-env backend-sync backend-start backend-test backend-lint backend-typecheck evaluation-test evaluation-lint evaluation-typecheck corpus-curate corpus-fetch corpus-validate corpus-coverage corpus-approve corpus-export corpus-package corpus-verify-release frontend-sync frontend-start frontend-test frontend-lint frontend-typecheck frontend-build observability-up observability-down observability-status observability-logs
+.PHONY: help sync check clean backend-env backend-sync backend-start backend-test backend-lint backend-typecheck evaluation-test evaluation-lint evaluation-typecheck corpus-curate corpus-fetch corpus-check-updates corpus-diff corpus-validate corpus-coverage corpus-approve corpus-export corpus-package corpus-verify-release frontend-sync frontend-start frontend-test frontend-lint frontend-typecheck frontend-build observability-up observability-down observability-status observability-logs
 
 # =============================================================================
 # Help
@@ -30,8 +30,10 @@ help:
 	  '  evaluation-lint               Run Ruff on evaluation code' \
 	  '  evaluation-typecheck          Run ty on evaluation code' '' \
 	  'Corpus:' \
-	  '  corpus-curate                 Download selected sources and build the local corpus' \
+	  '  corpus-curate                 Download selected sources and build the local corpus (CACHE_FROM=dir reuses unchanged files)' \
 	  '  corpus-fetch [VERSION=x]      Download and verify a full corpus release (default: 0.1.0)' \
+	  '  corpus-check-updates          Report upstream updates per source refresh policy (PROPOSE=path writes a candidate scope)' \
+	  '  corpus-diff BASELINE=dir      Compare a baseline build with the local build and write changes.json' \
 	  '  corpus-validate               Validate the local corpus build offline' \
 	  '  corpus-coverage               Benchmark a build (COVERAGE_MODE=lexical|semantic|hybrid|all)' \
 	  '  corpus-approve                Record review approval on the verified local build' \
@@ -138,7 +140,17 @@ COVERAGE_OUTPUT ?= corpus/local/coverage.json
 CORPUS_CLI = uv run --all-packages python backend/scripts/corpus.py
 
 corpus-curate:
-	$(CORPUS_CLI) curate corpus/sources.json $(CORPUS_BUILD) --overwrite
+	$(CORPUS_CLI) curate corpus/sources.json $(CORPUS_BUILD) --overwrite \
+	  $(if $(CACHE_FROM),--cache-from $(CACHE_FROM))
+
+corpus-check-updates:
+	$(CORPUS_CLI) check-updates corpus/sources.json --output corpus/local/updates.json \
+	  $(if $(PROPOSE),--propose $(PROPOSE))
+
+corpus-diff:
+	@test -n "$(BASELINE)" || { printf '%s\n' 'Set BASELINE, e.g. make corpus-diff BASELINE=corpus/local/baseline'; exit 2; }
+	$(CORPUS_CLI) diff $(BASELINE) $(CORPUS_BUILD) --scope corpus/sources.json \
+	  --output corpus/local/changes.json --markdown corpus/local/changes.md
 
 corpus-fetch: export CORPUS_FETCH_VERSION = $(if $(filter command line,$(origin VERSION)),$(VERSION),0.1.0)
 corpus-fetch:

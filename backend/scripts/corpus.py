@@ -2,8 +2,12 @@
 
 ``validate-sources`` validates an upstream acquisition scope (for example,
 ``corpus/sources.json``).  ``curate`` downloads every selected document in a
-scope at its pinned revision and builds a validated local corpus; it is the only
-command that uses the network.  ``capture`` and ``refresh`` instead require a
+scope at its pinned revision and builds a validated local corpus, reusing raw
+files from an earlier build given ``--cache-from``.  ``check-updates`` asks
+GitHub where each source's refresh policy points and can write a proposed scope;
+with ``curate`` these are the only commands that use the network.  ``diff``
+compares two builds document by document and writes ``changes.json`` for
+reviewers and downstream indexes.  ``capture`` and ``refresh`` instead require a
 separate pinned local capture manifest with local Markdown content.  ``approve``
 records a reviewer's decision on a build whose hashes match the reviewed
 candidate.  ``package`` writes full and runtime archives for an approved build
@@ -37,6 +41,13 @@ from e3sm_ai_platform.knowledge.corpus_build import (
     validate_approved_capture,
     verify_build,
     verify_release,
+)
+from e3sm_ai_platform.knowledge.corpus_refresh import (
+    check_updates,
+    diff_builds,
+    propose_scope,
+    render_changes,
+    render_updates,
 )
 from e3sm_ai_platform.knowledge.curation import (
     CurationValidationError,
@@ -85,6 +96,30 @@ def main() -> int:
     curate_parser.add_argument(
         "--overwrite", action="store_true", help="replace a previous build at output"
     )
+    curate_parser.add_argument(
+        "--cache-from",
+        type=Path,
+        help="earlier build or unpacked full archive whose unchanged raw files are reused",
+    )
+    updates_parser = commands.add_parser(
+        "check-updates", help="report where each source's refresh policy points; never publishes"
+    )
+    updates_parser.add_argument("scope", type=Path, help="acquisition scope JSON")
+    updates_parser.add_argument("--output", type=Path, help="write the report as JSON here")
+    updates_parser.add_argument(
+        "--propose", type=Path, help="write a scope moving proposable sources to their targets"
+    )
+    updates_parser.add_argument("--markdown", type=Path, help="write a Markdown summary here")
+    diff_parser = commands.add_parser(
+        "diff", help="compare two builds document by document and write changes.json"
+    )
+    diff_parser.add_argument("baseline", type=Path, help="earlier build directory")
+    diff_parser.add_argument("candidate", type=Path, help="newer build directory")
+    diff_parser.add_argument(
+        "--scope", type=Path, help="scope the candidate was built from, for retention policies"
+    )
+    diff_parser.add_argument("--output", type=Path, help="write changes.json here")
+    diff_parser.add_argument("--markdown", type=Path, help="write a Markdown summary here")
     verify_parser = commands.add_parser(
         "verify-build", help="check a curate build's raw hashes, fidelity, and artifacts offline"
     )
@@ -134,12 +169,33 @@ def main() -> int:
     args = parser.parse_args()
     try:
         if args.command == "curate":
-            snapshot = curate(args.scope, args.output, overwrite=args.overwrite)
+            snapshot = curate(
+                args.scope,
+                args.output,
+                overwrite=args.overwrite,
+                cache_from=args.cache_from,
+                log=print,
+            )
             print(f"captured {len(snapshot.records)} documents in {args.output}")
             record = json.loads((args.output / "acquisition.json").read_text(encoding="utf-8"))
             if unresolved := record["unresolved_includes"]:
                 print(f"{len(unresolved)} RST includes point to files outside the corpus:")
                 print("\n".join(f"  {item}" for item in unresolved))
+        elif args.command == "check-updates":
+            report = check_updates(args.scope)
+            summary = render_updates(report)
+            print(summary, end="")
+            _write_text(args.output, report.model_dump_json(indent=2) + "\n")
+            _write_text(args.markdown, summary)
+            if args.propose is not None:
+                _write_text(args.propose, propose_scope(args.scope, report))
+                print(f"proposed scope written to {args.propose}")
+        elif args.command == "diff":
+            changes = diff_builds(args.baseline, args.candidate, args.scope)
+            summary = render_changes(changes)
+            print(summary, end="")
+            _write_text(args.output, changes.model_dump_json(indent=2) + "\n")
+            _write_text(args.markdown, summary)
         elif args.command == "verify-build":
             failures = verify_build(args.root, args.scope)
             if failures:
@@ -246,6 +302,14 @@ def _print_coverage(report: CoverageReport, output: Path | None) -> None:
 
 def _score(value: float | None) -> str:
     return f"{value:.3f}" if value is not None else "unavailable"
+
+
+def _write_text(path: Path | None, text: str) -> None:
+    """Write text to a path when one was given, creating parent directories."""
+    if path is None:
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
 
 
 if __name__ == "__main__":

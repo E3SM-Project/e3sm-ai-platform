@@ -57,6 +57,7 @@ from e3sm_ai_platform.knowledge.curation import (
     SourceManifest,
     SourceScope,
     _normalize_markdown,
+    _safe_child,
     _validate_corpus,
     capture,
     pattern_document_id,
@@ -125,6 +126,9 @@ class AcquisitionRecord(BaseModel):
     unresolved_includes: list[str] = Field(default_factory=list)
 
 
+BlobCache = dict[str, list[tuple[AcquiredDocument, Path]]]
+
+
 class ReleaseArchive(BaseModel):
     """Name and checksum of one packaged release archive."""
 
@@ -156,9 +160,11 @@ def curate(
     output_root: Path | str,
     *,
     overwrite: bool = False,
+    cache_from: Path | str | None = None,
     fetch: Fetcher | None = None,
     list_files: FileLister | None = None,
     sleep: Callable[[float], None] = time.sleep,
+    log: Callable[[str], None] | None = None,
 ) -> Snapshot:
     """Build a validated local corpus from every document selected in a scope.
 
@@ -171,6 +177,10 @@ def curate(
         sibling ``.partial`` directory that replaces ``output_root`` on success.
     overwrite : bool, optional
         Replace an existing previous build at ``output_root``.
+    cache_from : Path or str, optional
+        Earlier build directory, or an unpacked full release archive, whose raw
+        files are reused instead of downloaded when the pinned Git tree names
+        the same blob. Reused files keep their original ``acquired_at``.
     fetch : callable, optional
         Function returning the bytes at a URL. Defaults to an HTTPS GET.
     list_files : callable, optional
@@ -179,6 +189,8 @@ def curate(
         ``GITHUB_TOKEN`` when set.
     sleep : callable, optional
         Pause between requests, honoring each source's request interval.
+    log : callable, optional
+        Receives one progress line about cache reuse.
 
     Returns
     -------
@@ -194,6 +206,7 @@ def curate(
     scope_file = Path(scope_path)
     root = Path(output_root)
     scope = _load_scope(scope_file)
+    cache = _load_cache(Path(cache_from)) if cache_from is not None else {}
     if root.exists() and any(root.iterdir()):
         if not overwrite:
             raise CurationValidationError(f"{root} already exists; pass overwrite to replace it")
@@ -210,7 +223,11 @@ def curate(
             sleep(scope.request_interval_seconds)
             trees[source.id] = list_blobs(source)
         scope, patterns = _expand_patterns(scope, trees)
-        record = _acquire(scope, scope_file, partial, fetch or _fetch, sleep, patterns, trees)
+        record, reused = _acquire(
+            scope, scope_file, partial, fetch or _fetch, sleep, patterns, trees, cache
+        )
+        if log is not None and cache_from is not None:
+            log(f"reused {reused} of {len(record.documents)} raw files from {cache_from}")
         record.unresolved_includes = _prepare(scope, record, partial)
         (partial / "acquisition.json").write_text(
             record.model_dump_json(indent=2) + "\n", encoding="utf-8"
@@ -724,11 +741,7 @@ def _expand_patterns(
             continue
         explicit = {document.path for document in source.documents}
         documents = list(source.documents)
-        for path in sorted(trees[source.id]):
-            pure = PurePosixPath(path)
-            matched = next((p for p in source.include if pure.full_match(p)), None)
-            if matched is None or any(pure.full_match(p) for p in source.exclude):
-                continue
+        for path, matched in _matched_paths(source, trees[source.id]).items():
             if path in explicit:
                 continue
             document = ScopeDocument(id=pattern_document_id(source.id, path), path=path)
@@ -741,6 +754,18 @@ def _expand_patterns(
         raise CurationValidationError("; ".join(failures))
 
     return expanded, patterns
+
+
+def _matched_paths(source: AcquisitionSource, tree: dict[str, str]) -> dict[str, str]:
+    """Map each tree path selected by the source's patterns to the pattern that won."""
+    matches: dict[str, str] = {}
+    for path in sorted(tree):
+        pure = PurePosixPath(path)
+        matched = next((p for p in source.include if pure.full_match(p)), None)
+        if matched is not None and not any(pure.full_match(p) for p in source.exclude):
+            matches[path] = matched
+
+    return matches
 
 
 def _github_repository(source: AcquisitionSource) -> tuple[str, str]:
@@ -781,23 +806,36 @@ def _acquire(
     sleep: Callable[[float], None],
     patterns: dict[str, str],
     trees: dict[str, dict[str, str]],
-) -> AcquisitionRecord:
-    """Download every selected document unchanged and record its provenance."""
+    cache: BlobCache | None = None,
+) -> tuple[AcquisitionRecord, int]:
+    """Download every selected document unchanged and record its provenance.
+
+    Returns the record and the number of files reused from ``cache`` instead of
+    downloaded. Blobs are content-addressed, so a cached file is reused across
+    revisions whenever its bytes still hash to the blob named by the pinned
+    Git tree.
+    """
     documents = []
+    reused = 0
     first = True
     for source in scope.sources:
         for document in source.documents:
-            if not first:
-                sleep(scope.request_interval_seconds)
-            first = False
             expected_blob = trees[source.id].get(document.path)
             if expected_blob is None:
                 raise CurationValidationError(
                     f"file absent from pinned Git tree: {source.id}:{document.path} at {source.revision}"
                 )
             raw_url = _raw_url(source, document)
-            acquired_at = datetime.datetime.now(datetime.UTC).isoformat(timespec="seconds")
-            body = fetch(raw_url)
+            cached = _cached_blob(cache or {}, expected_blob, source.id, document.path)
+            if cached is not None:
+                acquired_at, body = cached
+                reused += 1
+            else:
+                if not first:
+                    sleep(scope.request_interval_seconds)
+                first = False
+                acquired_at = datetime.datetime.now(datetime.UTC).isoformat(timespec="seconds")
+                body = fetch(raw_url)
             git_blob_sha1 = hashlib.sha1(b"blob %d\0" % len(body) + body).hexdigest()
             if git_blob_sha1 != expected_blob:
                 raise CurationValidationError(
@@ -833,7 +871,47 @@ def _acquire(
             )
     record = AcquisitionRecord(scope_sha256=_sha256(scope_file.read_bytes()), documents=documents)
 
-    return record
+    return record, reused
+
+
+def _load_cache(root: Path) -> BlobCache:
+    """Index an earlier build's acquired files by Git blob SHA-1."""
+    path = root / "acquisition.json"
+    if not path.is_file():
+        raise CurationValidationError(f"cache has no acquisition record: {root}")
+    try:
+        record = AcquisitionRecord.model_validate_json(path.read_bytes())
+    except ValueError as error:
+        raise CurationValidationError(f"invalid cache acquisition record: {error}") from error
+    cache: BlobCache = {}
+    for document in record.documents:
+        entry = (document, _safe_child(root, document.raw_path))
+        cache.setdefault(document.git_blob_sha1, []).append(entry)
+
+    return cache
+
+
+def _cached_blob(
+    cache: BlobCache, expected_blob: str, source_id: str, path: str
+) -> tuple[str, bytes] | None:
+    """Return the acquisition time and bytes of a cached blob that still verifies.
+
+    The same source and path is preferred when several earlier documents share
+    the blob, so the retained ``acquired_at`` describes that document's download.
+    """
+    candidates = cache.get(expected_blob, [])
+    ordered = sorted(
+        candidates, key=lambda item: (item[0].source_id, item[0].path) != (source_id, path)
+    )
+    for document, location in ordered:
+        try:
+            body = location.read_bytes()
+        except OSError:
+            continue
+        if hashlib.sha1(b"blob %d\0" % len(body) + body).hexdigest() == expected_blob:
+            return document.acquired_at, body
+
+    return None
 
 
 def _prepare(scope: SourceScope, record: AcquisitionRecord, root: Path) -> list[str]:

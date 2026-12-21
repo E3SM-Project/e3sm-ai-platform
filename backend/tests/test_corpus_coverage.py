@@ -29,16 +29,19 @@ def _build(tmp_path):
         "id": "docs",
         "identity": "Example docs",
         "owner": "Example owner",
+        "maintainer": "@reviewer",
         "repository_url": "https://github.com/example/docs",
         "revision": REVISION,
         "release": "1.0",
         "redistribution": "BSD-3-Clause",
         "license_url": "https://example.test/license",
+        "refresh": {"track": "release", "cadence": "quarterly"},
+        "retention": {"policy": "replace"},
         "documents": [{"id": "setup", "path": "setup.md"}, {"id": "submit", "path": "submit.md"}],
     }
     scope = tmp_path / "sources.json"
     scope.write_text(
-        json.dumps({"manifest_version": 2, "request_interval_seconds": 1, "sources": [source]}),
+        json.dumps({"manifest_version": 3, "request_interval_seconds": 1, "sources": [source]}),
         encoding="utf-8",
     )
     root = tmp_path / "build"

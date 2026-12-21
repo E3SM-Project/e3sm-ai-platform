@@ -25,6 +25,9 @@ prototype, focused on E3SM Assist.
   build.
 - [Release workflow](corpus/release.md): reviewer-gated GitHub Actions
   publication of versioned corpus releases.
+- [Refresh workflow](corpus/refresh.md): per-source refresh and retention
+  policies, the scheduled update check, incremental rebuilds, and the
+  `changes.json` contract for downstream indexes.
 
 ## Evaluation
 
