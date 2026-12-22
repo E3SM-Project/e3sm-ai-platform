@@ -7,6 +7,8 @@ prototype, focused on E3SM Assist.
 
 - [Usage guide](user/usage.md): run the prototype locally and submit assistant
   questions.
+- [How E3SM Assist works](user/e3sm-assist.md): follow a question through
+  retrieval, evidence checks, and response generation.
 
 ## Development
 

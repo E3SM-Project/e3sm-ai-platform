@@ -1,11 +1,21 @@
 # E3SM AI Platform
 
-E3SM AI Platform is a shared, provider-independent AI backend for E3SM knowledge retrieval, LLM access, and agentic workflows in scientific applications. Its current prototype powers **E3SM Assist**, a chat application that answers E3SM questions using curated documentation.
+E3SM AI Platform brings together AI-powered tools and services for E3SM science, engineering, and operations. It includes user-facing applications, a shared AI backend, and the infrastructure that prepares E3SM knowledge for those applications.
 
-Answers include citations and source provenance. When the available evidence is insufficient, the application explicitly says so.
+**E3SM Assist** is the first application. It answers questions about E3SM using curated documentation, cites its sources, and explains when the available evidence is insufficient.
 
 > [!NOTE]
 > This prototype is actively evolving as project needs and evaluation findings inform its scope and design. It is not yet a complete E3SM documentation service or a production operational assistant.
+
+## Platform Architecture
+
+The diagram shows the conceptual architecture, including capabilities beyond the current E3SM Assist prototype.
+
+![E3SM Assist, a planned SimBoard integration, and future applications share an AI backend that retrieves information from an index of selected E3SM sources.](docs/static/e3sm-ai-platform-architecture.png)
+
+The shared backend retrieves relevant passages from an index built from curated sources and provides access to language models through provider-independent interfaces. The platform is designed to support **agentic workflows**, where an AI agent coordinates several steps, such as checking a simulation’s status with a read-only tool and finding documentation to explain the result.
+
+A planned **SimBoard** integration and future applications, such as domain-specific assistants for scientific workflows, could reuse these services. The prototype does not yet include live connections to operational systems or access controls.
 
 ## Quickstart
 
@@ -55,7 +65,7 @@ See [Developer setup](docs/dev/setup.md) for optional retrieval modes and LLM pr
 - **Chat interface:** React/TypeScript UI with loading and error states.
 - **Answer inspection:** Citations, expandable evidence, and route/source debugging.
 
-### Backend and inference
+### Shared AI backend and inference
 
 - **Query API:** FastAPI `POST /query` endpoint with deterministic routing.
 - **Response generation:** Deterministic generation by default and as a fallback, with optional backend-only LLM providers: any OpenAI-compatible gateway (LivAI, GitHub Copilot, Azure OpenAI, vLLM) or Argo (ANL) through its gateway API.
@@ -73,41 +83,6 @@ See [Developer setup](docs/dev/setup.md) for optional retrieval modes and LLM pr
 - **Behavior validation:** Deterministic pytest fixtures check routing, evidence, and citations.
 - **Request monitoring:** Structured JSON logs, request IDs, and OpenTelemetry tracing with privacy-preserving defaults.
 - **Local trace inspection:** Optional OpenTelemetry Collector and Jaeger stack.
-
-## How it works
-
-The frontend sends questions to `POST /query`. During development, Vite proxies these requests to the backend.
-
-```mermaid
-flowchart TD
-    UI["E3SM Assist frontend"] -->|POST /query| API["FastAPI backend"]
-    API --> Router["Deterministic routing"]
-    Router --> Retrieval["Retrieval and evidence checks"]
-    Corpus["Local curated corpus"] --> Retrieval
-    Router --> Insufficient["Insufficient-evidence response"]
-    Retrieval -->|Accepted evidence| Generation["Response generation"]
-    Retrieval -->|Insufficient evidence| Insufficient
-    Generation -. Optional .-> OpenAI["OpenAI-compatible gateway"]
-    Generation -. Optional .-> Argo["Argo (ANL) gateway"]
-    Generation --> Answer["Answer with citations and provenance"]
-    Answer --> UI
-    Insufficient --> UI
-```
-
-For supported documentation questions, the backend:
-
-1. Retrieves and ranks passages from the curated corpus.
-2. Applies relevance and coherence checks to select acceptable evidence.
-3. Generates a response using the deterministic generator or an optional LLM provider (OpenAI-compatible or Argo).
-4. Returns the answer with citations, provenance, and route/debug metadata.
-
-Unsupported questions or questions without adequate evidence receive an explicit insufficient-evidence response.
-
-The default `lexical` mode does not initialize or download an embedding model. Optional `semantic` mode uses dense embeddings; `hybrid` mode combines lexical and semantic relevance.
-
-Ingestion runs separately from queries: source records are normalized, chunked, and stored for retrieval, with embeddings handled through an abstraction. The application does not fetch documentation at request time.
-
-See [Architecture](docs/dev/architecture.md) for routing, ingestion, retrieval scoring, and evidence thresholds.
 
 ## Development commands
 
@@ -138,8 +113,8 @@ The optional tracing stack uses Docker Compose. See [Observability](docs/dev/obs
 
 | Directory               | Contents                                                                               |
 | ----------------------- | -------------------------------------------------------------------------------------- |
-| `backend/`              | FastAPI service, ingestion, retrieval, routing, generation, and integration interfaces |
-| `frontend/`             | React, TypeScript, and Vite chat client                                                |
+| `backend/`              | Shared AI backend: FastAPI, ingestion, retrieval, routing, generation, and integrations |
+| `frontend/`             | E3SM Assist chat client built with React, TypeScript, and Vite                          |
 | `evaluation/`           | Deterministic question fixtures and scoring checks                                     |
 | `deploy/observability/` | Local OpenTelemetry Collector and Jaeger configuration                                 |
 | `docs/`                 | User and developer documentation, prototype status, and roadmap                        |
@@ -155,6 +130,7 @@ The optional tracing stack uses Docker Compose. See [Observability](docs/dev/obs
 
 - [Documentation index](docs/README.md)
 - [Usage guide](docs/user/usage.md)
+- [How E3SM Assist works](docs/user/e3sm-assist.md)
 - [Developer setup](docs/dev/setup.md)
 - [Architecture](docs/dev/architecture.md)
 - [Evaluation](evaluation/README.md)
