@@ -1,4 +1,6 @@
-<!-- PR title: if this PR fully resolves an issue, copy the issue title.
+<!-- PR title: always start with an issue prefix: [Bug]:, [DevOps]:, [Docs]:,
+     [Enhancement]:, [Planning]: or [Refactor]:.
+     If this PR fully resolves an issue, copy the issue title.
      If it only partly covers an issue, or has no issue, write a short custom title.
      Keep it short. Delete optional sections that don't apply. -->
 
