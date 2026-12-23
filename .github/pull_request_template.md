@@ -1,17 +1,29 @@
-## Description
-<!-- Summarize the change, motivation, and dependencies. -->
+<!-- PR title: always start with an issue prefix: [Bug]:, [DevOps]:, [Docs]:,
+     [Enhancement]:, [Planning]: or [Refactor]:.
+     If this PR fully resolves an issue, copy the issue title.
+     If it only partly covers an issue, or has no issue, write a short custom title.
+     Keep it short. Delete optional sections that don't apply. -->
 
-- Closes #<ISSUE_NUMBER_HERE>
+## Overview
+<!-- 2-4 plain sentences: the problem, what this PR does about it, and why this approach. -->
 
-## Checklist
+<!-- Fully resolves the issue: "Closes #". Partly covers it: "Related to #". -->
+Closes #
 
-- [ ] Code follows project style guidelines.
-- [ ] Self-reviewed the change.
-- [ ] No new warnings were introduced.
-- [ ] Tests were added or updated when needed.
-- [ ] Relevant checks pass locally and in CI.
-- [ ] Documentation or comments were updated when needed.
-- [ ] Breaking changes and migration steps are documented when applicable.
+## Changes
+<!-- Group by feature or area. One short bullet per change, describing its effect. -->
 
-## Deployment notes
-<!-- Add required deployment, configuration, or migration steps, if any. -->
+**Area name**
+-
+
+## Testing
+<!-- Checks you ran and their results, steps to verify by hand, and anything not tested. -->
+
+## Screenshots
+<!-- Optional: before and after, for visible UI changes. -->
+
+## Breaking changes and deployment
+<!-- Optional: API or behavior breaks, migrations, new settings, rollout or rollback steps. -->
+
+## Reviewer focus
+<!-- Optional: risks, trade-offs, or where you want a close look. -->
