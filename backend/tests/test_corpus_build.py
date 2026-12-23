@@ -1,6 +1,7 @@
 """Tests for reproducible corpus builds; downloads use an in-memory fetcher."""
 
 import hashlib
+import io
 import json
 import shutil
 import subprocess
@@ -15,10 +16,12 @@ from e3sm_ai_platform.knowledge import corpus_build
 from e3sm_ai_platform.knowledge.corpus import load_corpus
 from e3sm_ai_platform.knowledge.corpus_build import (
     _fetch,
+    approve,
     curate,
     export_runtime_corpus,
     package,
     verify_build,
+    verify_release,
 )
 from e3sm_ai_platform.knowledge.curation import CurationValidationError, capture, validate_corpus
 
@@ -292,6 +295,49 @@ def test_acquisition_binding_preserves_capture_hashes_and_ignores_download_time(
     assert _validate_approved(root).returncode == 0
 
 
+def test_approve_binds_to_reviewed_hashes_and_verified_builds(tmp_path):
+    """Approval refuses other candidates and tampered builds, and is idempotent."""
+    root = tmp_path / "build"
+    curate(_scope(tmp_path), root, fetch=FILES.__getitem__, sleep=lambda _: None)
+    review_path = root / "captured" / "review.json"
+    reviewed = json.loads(review_path.read_text())
+
+    with pytest.raises(CurationValidationError, match="snapshot_sha256 differ"):
+        approve(root, snapshot_sha256="0" * 64)
+    with pytest.raises(CurationValidationError, match="acquisition_sha256 differ"):
+        approve(root, acquisition_sha256="0" * 64, snapshot_sha256=reviewed["snapshot_sha256"])
+    assert json.loads(review_path.read_text())["approved"] is False
+    assert validate_corpus(root / "captured", require_approved=True) == ["review is not approved"]
+
+    review = approve(
+        root,
+        snapshot_sha256=reviewed["snapshot_sha256"],
+        acquisition_sha256=reviewed["acquisition_sha256"],
+    )
+    assert review.approved is True
+    assert review.snapshot_sha256 == reviewed["snapshot_sha256"]
+    written = json.loads(review_path.read_text())
+    assert written == {**reviewed, "approved": True}
+    assert verify_build(root, require_approved=True) == []
+    assert approve(root).approved is True
+    assert json.loads(review_path.read_text()) == written
+
+    result = subprocess.run(
+        [sys.executable, str(CORPUS_CLI), "approve", str(root), "--snapshot-sha256", "0" * 64],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 2
+    assert "does not match the reviewed candidate" in result.stderr
+    assert "Traceback" not in result.stderr
+
+    raw = root / "raw/docs" / REVISION / "docs/run.rst"
+    raw.write_bytes(raw.read_bytes() + b"changed\n")
+    with pytest.raises(CurationValidationError, match="raw hash mismatch for run"):
+        approve(root)
+
+
 def test_verify_build_reports_builds_from_another_scope(tmp_path):
     """A build is out of date once its scope file changes."""
     scope = _scope(tmp_path)
@@ -317,18 +363,97 @@ def test_package_requires_approval_and_is_deterministic(tmp_path):
     archive = package(root, tmp_path / "release", "1.0.0")
     first = archive.read_bytes()
     assert package(root, tmp_path / "release", "1.0.0").read_bytes() == first
-    checksum = archive.with_name("e3sm-corpus-1.0.0.tar.gz.sha256").read_text()
-    assert checksum == f"{hashlib.sha256(first).hexdigest()}  e3sm-corpus-1.0.0.tar.gz\n"
+    checksum = archive.with_name("e3sm-docs-corpus-1.0.0.tar.gz.sha256").read_text()
+    assert checksum == f"{hashlib.sha256(first).hexdigest()}  e3sm-docs-corpus-1.0.0.tar.gz\n"
     with tarfile.open(archive) as contents:
         names = contents.getnames()
-    assert f"e3sm-corpus-1.0.0/raw/docs/{REVISION}/LICENSE" in names
-    assert "e3sm-corpus-1.0.0/captured/content/run.md" in names
-    assert "e3sm-corpus-1.0.0/acquisition.json" in names
-    assert f"e3sm-corpus-1.0.0/raw/docs/{REVISION}/docs/run.rst" in names
+    assert f"e3sm-docs-corpus-1.0.0/raw/docs/{REVISION}/LICENSE" in names
+    assert "e3sm-docs-corpus-1.0.0/captured/content/run.md" in names
+    assert "e3sm-docs-corpus-1.0.0/acquisition.json" in names
+    assert f"e3sm-docs-corpus-1.0.0/raw/docs/{REVISION}/docs/run.rst" in names
     assert not any("/prepared/" in name for name in names)
     with tarfile.open(archive) as contents:
         contents.extractall(tmp_path / "unpacked", filter="data")
-    assert verify_build(tmp_path / "unpacked" / "e3sm-corpus-1.0.0") == []
+    assert verify_build(tmp_path / "unpacked" / "e3sm-docs-corpus-1.0.0") == []
+
+
+def test_verify_release_describes_intact_archives_and_rejects_tampering(tmp_path):
+    """Release verification matches what a consumer downloads to the approved build."""
+    root = tmp_path / "build"
+    curate(_scope(tmp_path), root, fetch=FILES.__getitem__, sleep=lambda _: None)
+    _approve(root)
+    release = tmp_path / "release"
+    with pytest.raises(CurationValidationError, match="missing release file"):
+        verify_release(release, "1.0.0")
+    archive = package(root, release, "1.0.0")
+    runtime = release / "e3sm-docs-corpus-1.0.0-runtime.tar.gz"
+    review = json.loads((root / "captured" / "review.json").read_text())
+
+    manifest = verify_release(release, "1.0.0")
+    assert manifest.tag == "corpus-v1.0.0"
+    assert manifest.full_archive.name == archive.name
+    assert manifest.full_archive.sha256 == hashlib.sha256(archive.read_bytes()).hexdigest()
+    assert manifest.runtime_archive.name == runtime.name
+    assert manifest.runtime_archive.byte_length == len(runtime.read_bytes())
+    assert manifest.snapshot_sha256 == review["snapshot_sha256"]
+    assert manifest.acquisition_sha256 == review["acquisition_sha256"]
+    assert manifest.document_count == 2
+    assert manifest.source_ids == ["docs"]
+    assert manifest.runtime_snapshot_id.startswith("sha256:")
+
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(CORPUS_CLI),
+            "verify-release",
+            str(release),
+            "--version",
+            "1.0.0",
+            "--manifest",
+            str(tmp_path / "out" / "manifest.json"),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    assert f"{manifest.runtime_archive.sha256}  {runtime.name}" in result.stdout
+    assert json.loads((tmp_path / "out" / "manifest.json").read_text()) == manifest.model_dump(
+        mode="json"
+    )
+
+    original = runtime.read_bytes()
+    runtime.write_bytes(original + b"\n")
+    with pytest.raises(CurationValidationError, match=f"checksum mismatch for {runtime.name}"):
+        verify_release(release, "1.0.0")
+    runtime.write_bytes(original)
+
+    _repack(runtime, "e3sm-docs-corpus-1.0.0-runtime/runtime-corpus.json", b"[]\n")
+    with pytest.raises(CurationValidationError, match="does not match the full archive"):
+        verify_release(release, "1.0.0")
+
+    package(root, release, "1.0.0")
+    _repack(runtime, "e3sm-docs-corpus-1.0.0-runtime/licenses/extra.txt", b"stray\n")
+    with pytest.raises(CurationValidationError, match="unexpected \\['licenses/extra.txt'\\]"):
+        verify_release(release, "1.0.0")
+
+
+def _repack(path, member, data):
+    """Rewrite one member of a release archive and refresh its checksum file."""
+    members = {}
+    with tarfile.open(path) as bundle:
+        for info in bundle:
+            handle = bundle.extractfile(info)
+            if handle is not None:
+                members[info.name] = handle.read()
+    members[member] = data
+    with tarfile.open(path, "w:gz") as bundle:
+        for name, body in sorted(members.items()):
+            info = tarfile.TarInfo(name)
+            info.size = len(body)
+            bundle.addfile(info, io.BytesIO(body))
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    path.with_name(f"{path.name}.sha256").write_text(f"{digest}  {path.name}\n", encoding="utf-8")
 
 
 @pytest.mark.parametrize("approved_selection", [True, False])
@@ -368,14 +493,14 @@ def test_package_bundles_nco_permission_and_license(tmp_path, approved_selection
         return
 
     archive = package(root, release, "1.0")
-    runtime = release / "e3sm-corpus-1.0-runtime.tar.gz"
+    runtime = release / "e3sm-docs-corpus-1.0-runtime.tar.gz"
     unpacked = tmp_path / "unpacked"
     with tarfile.open(archive) as full:
         full.extractall(unpacked, filter="data")
     with tarfile.open(runtime) as bundle:
         bundle.extractall(unpacked, filter="data")
-    full_root = unpacked / "e3sm-corpus-1.0"
-    runtime_root = unpacked / "e3sm-corpus-1.0-runtime"
+    full_root = unpacked / "e3sm-docs-corpus-1.0"
+    runtime_root = unpacked / "e3sm-docs-corpus-1.0-runtime"
     assert (full_root / f"raw/nco/{revision}/doc/nco.texi").read_bytes() == manual
     license_text = (full_root / "licenses/nco/GFDL-1.3.txt").read_bytes()
     notice = (full_root / "licenses/nco/NOTICE.md").read_bytes()

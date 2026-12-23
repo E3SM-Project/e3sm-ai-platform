@@ -82,29 +82,34 @@ changes are merged, rebuild and review again.
 
 **If approved:**
 
-1. In `corpus/local/corpus/captured/review.json`, change `"approved": false`
-   to `"approved": true`. Change nothing else.
-2. Check that the build matches the current scope, confirm approval, and package
-   that same build. The approval check verifies the capture and its
-   [acquisition metadata](curation.md#what-validation-guarantees):
+1. Record the approval on the build you reviewed. `make corpus-approve`
+   verifies the build, sets `"approved": true` in
+   `corpus/local/corpus/captured/review.json`, and changes nothing else. Pass
+   the hashes you reviewed so any other build is refused:
+
+   ```bash
+   make corpus-approve SNAPSHOT_SHA256=<snapshot_sha256> ACQUISITION_SHA256=<acquisition_sha256>
+   ```
+
+2. Check that the build matches the current scope, package that same build,
+   and verify the archives. The approval check verifies the capture and its
+   [acquisition metadata](curation.md#what-validation-guarantees); release
+   verification unpacks both archives, re-verifies the full build with approval
+   required, and confirms the runtime archive carries the same content, the
+   per-source licenses, and the NCO notice and full GFDL text:
 
    ```bash
    make corpus-validate
-   uv run --package e3sm-ai-platform-backend python backend/scripts/corpus.py validate corpus/local/corpus/captured --require-approved
    make corpus-package VERSION=0.1.0
+   make corpus-verify-release VERSION=0.1.0
    ```
 
 3. Record the review in the issue or pull request: reviewer, date,
-   `snapshot_sha256` from `review.json`, coverage totals, gaps, and the archive's
-   SHA-256 files in `corpus/local/release/` for the full and runtime archives.
-   After packaging succeeds, unpack both archives. Check their per-source
-   licenses and the NCO notice and full GFDL text. Confirm the full archive
-   retains the unchanged raw manual and the runtime archive contains the
-   approved excerpts in `runtime-corpus.json`.
+   `snapshot_sha256` from `review.json`, coverage totals, gaps, and the archive
+   checksums from `corpus/local/release/release-manifest.json`.
 
-Packaging creates local archives only. Publishing them or replacing the
-packaged runtime corpus needs a separate decision. For `make corpus-fetch`,
-publish the full archive on `corpus-v<version>` as
-`e3sm-docs-corpus-<version>.tar.gz`. Attach a matching `.tar.gz.sha256` asset
-with the published archive name in its checksum line; keep the archive's
-internal `e3sm-corpus-<version>/` directory unchanged.
+Packaging creates local archives only. To publish, run the
+[release workflow](release.md), which builds the candidate from a commit on
+`main`, holds it for your approval, and publishes exactly that build as
+`corpus-v<version>` with `e3sm-docs-corpus-<version>.tar.gz`, its `-runtime`
+companion, and matching `.sha256` files that `make corpus-fetch` verifies.

@@ -1,6 +1,6 @@
 .DEFAULT_GOAL := help
 
-.PHONY: help sync check clean backend-env backend-sync backend-start backend-test backend-lint backend-typecheck evaluation-test evaluation-lint evaluation-typecheck corpus-curate corpus-fetch corpus-validate corpus-coverage corpus-export corpus-package frontend-sync frontend-start frontend-test frontend-lint frontend-typecheck frontend-build observability-up observability-down observability-status observability-logs
+.PHONY: help sync check clean backend-env backend-sync backend-start backend-test backend-lint backend-typecheck evaluation-test evaluation-lint evaluation-typecheck corpus-curate corpus-fetch corpus-validate corpus-coverage corpus-approve corpus-export corpus-package corpus-verify-release frontend-sync frontend-start frontend-test frontend-lint frontend-typecheck frontend-build observability-up observability-down observability-status observability-logs
 
 # =============================================================================
 # Help
@@ -34,8 +34,10 @@ help:
 	  '  corpus-fetch [VERSION=x]      Download and verify a full corpus release (default: 0.1.0)' \
 	  '  corpus-validate               Validate the local corpus build offline' \
 	  '  corpus-coverage               Benchmark a build (COVERAGE_MODE=lexical|semantic|hybrid|all)' \
+	  '  corpus-approve                Record review approval on the verified local build' \
 	  '  corpus-export                 Write the build as a runtime corpus for CORPUS_PATH' \
-	  '  corpus-package VERSION=x      Write full and runtime archives for an approved corpus build' '' \
+	  '  corpus-package VERSION=x      Write full and runtime archives for an approved corpus build' \
+	  '  corpus-verify-release VERSION=x  Check the packaged archives and checksums offline' '' \
 	  'Observability:' \
 	  '  observability-up              Start the local Collector and Jaeger stack' \
 	  '  observability-down            Stop the local observability stack' \
@@ -187,12 +189,22 @@ corpus-coverage:
 	  --retrieval-mode "$(COVERAGE_MODE)" --output "$(COVERAGE_OUTPUT)" \
 	  $(if $(COVERAGE_EMBEDDING_MODEL),--embedding-model "$(COVERAGE_EMBEDDING_MODEL)")
 
+corpus-approve:
+	$(CORPUS_CLI) approve $(CORPUS_BUILD) \
+	  $(if $(SNAPSHOT_SHA256),--snapshot-sha256 $(SNAPSHOT_SHA256)) \
+	  $(if $(ACQUISITION_SHA256),--acquisition-sha256 $(ACQUISITION_SHA256))
+
 corpus-export:
 	$(CORPUS_CLI) export $(CORPUS_BUILD) corpus/local/runtime-corpus.json
 
 corpus-package:
 	@test -n "$(VERSION)" || { printf '%s\n' 'Set VERSION, e.g. make corpus-package VERSION=0.1.0'; exit 2; }
 	$(CORPUS_CLI) package $(CORPUS_BUILD) $(CORPUS_RELEASE) --version $(VERSION)
+
+corpus-verify-release:
+	@test -n "$(VERSION)" || { printf '%s\n' 'Set VERSION, e.g. make corpus-verify-release VERSION=0.1.0'; exit 2; }
+	$(CORPUS_CLI) verify-release $(CORPUS_RELEASE) --version $(VERSION) \
+	  --manifest $(CORPUS_RELEASE)/release-manifest.json
 
 # =============================================================================
 # Maintenance

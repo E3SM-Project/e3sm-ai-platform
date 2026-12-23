@@ -25,6 +25,8 @@ prototype, focused on E3SM Assist.
   builds, question coverage, and opt-in runtime use.
 - [Review checklist](corpus/review.md): steps to approve and package a corpus
   build.
+- [Release workflow](corpus/release.md): reviewer-gated GitHub Actions
+  publication of versioned corpus releases.
 
 ## Evaluation
 
