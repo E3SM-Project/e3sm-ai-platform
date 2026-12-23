@@ -132,6 +132,7 @@ The optional tracing stack uses Docker Compose. See [Observability](docs/dev/obs
 - [Usage guide](docs/user/usage.md)
 - [How E3SM Assist works](docs/user/e3sm-assist.md)
 - [Developer setup](docs/dev/setup.md)
+- [ALCF Inference Service setup](docs/dev/alcf-inference.md)
 - [Architecture](docs/dev/architecture.md)
 - [Evaluation](evaluation/README.md)
 - [Observability](docs/dev/observability.md)
