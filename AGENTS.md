@@ -117,8 +117,23 @@ Agents may run repository QA tools without requesting permission.
   migration steps when breaking changes are necessary.
 - Before committing, inspect the staged diff for unintended files, generated
   artifacts, and secrets. Do not commit or push unless explicitly requested.
-- Pull requests should explain behavior changes, validation performed, and any
-  configuration, deployment, or migration implications.
+
+## Pull requests
+
+- Use `.github/pull_request_template.md` for every PR description. `gh pr create --body`
+  and API calls skip the template, so read the file and fill it in.
+- If the PR fully resolves an issue, use the issue's exact title, including any prefix
+  such as `[Refactor]:`, and write `Closes #<number>`. If it resolves several, use the
+  primary issue's title and add one `Closes` line per issue.
+- If the PR only partly covers an issue, write a short custom title that describes what
+  this PR does, and write `Related to #<number>`.
+- If there is no issue, write a short descriptive title and omit the issue line.
+- Write for a human reviewer: plain language and brevity. No file-by-file narration or
+  pasted logs.
+- Explain behavior changes and any configuration, deployment, or migration implications.
+- Group changes by feature or affected area.
+- Delete unused optional sections and template comments.
+- Report only checks that actually ran, and say what was not tested.
 
 ## Key references
 
